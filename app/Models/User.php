@@ -1,0 +1,121 @@
+<?php
+
+namespace App\Models;
+
+// use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Database\Factories\UserFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Notifications\Notifiable;
+
+class User extends Authenticatable
+{
+    /** @use HasFactory<UserFactory> */
+    use HasFactory, Notifiable;
+
+    /**
+     * The attributes that are mass assignable.
+     *
+     * @var list<string>
+     */
+    protected $fillable = [
+        'name',
+        'email',
+        'password',
+        'role_id',
+        'student_number',
+        'employee_number',
+        'status',
+    ];
+
+    /**
+     * The attributes that should be hidden for serialization.
+     *
+     * @var list<string>
+     */
+    protected $hidden = [
+        'password',
+        'remember_token',
+    ];
+
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'email_verified_at' => 'datetime',
+            'password' => 'hashed',
+        ];
+    }
+
+    public function role(): BelongsTo
+    {
+        return $this->belongsTo(Role::class);
+    }
+
+    /**
+     * Named to avoid colliding with Notifiable::notifications(), which
+     * assumes Laravel's own morph-shaped notifications table — this app's
+     * `notifications` table is a simpler custom shape, queried directly.
+     */
+    public function appNotifications(): HasMany
+    {
+        return $this->hasMany(Notification::class);
+    }
+
+    public function coursesTaught(): HasMany
+    {
+        return $this->hasMany(Course::class, 'faculty_id');
+    }
+
+    public function enrollments(): HasMany
+    {
+        return $this->hasMany(Enrollment::class, 'student_id');
+    }
+
+    public function coursesEnrolled(): BelongsToMany
+    {
+        return $this->belongsToMany(Course::class, 'enrollments', 'student_id', 'course_id')
+            ->using(Enrollment::class)
+            ->withPivot(['status', 'enrolled_at'])
+            ->wherePivot('status', 'enrolled');
+    }
+
+    public function hasRole(string ...$roles): bool
+    {
+        $name = $this->role?->name;
+
+        if (! $name) {
+            return false;
+        }
+
+        foreach ($roles as $role) {
+            if (strcasecmp($name, $role) === 0) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function isFaculty(): bool
+    {
+        return $this->hasRole('Faculty');
+    }
+
+    public function isStudent(): bool
+    {
+        return $this->hasRole('Student');
+    }
+
+    public function isAdmin(): bool
+    {
+        return $this->hasRole('Admin');
+    }
+}

@@ -1,0 +1,160 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Course;
+use App\Models\Quiz;
+use App\Models\QuizAttempt;
+use App\Models\QuizAttemptAnswer;
+use App\Models\Notification;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
+
+class QuizAttemptController extends Controller
+{
+    /**
+     * Finds the student's in-progress attempt, or starts a new one if none
+     * exists and they haven't exhausted max_attempts.
+     */
+    public function take(Course $course, Quiz $quiz): View|RedirectResponse
+    {
+        $user = Auth::user();
+        abort_unless($user->isStudent() && $course->isViewableBy($user), 403);
+        abort_unless($quiz->course_id === $course->id, 404);
+        abort_unless($quiz->isAvailable(), 403, 'This quiz is not currently available.');
+
+        $quiz->load(['questions.options']);
+
+        $attempt = QuizAttempt::where('quiz_id', $quiz->id)
+            ->where('student_id', $user->id)
+            ->where('status', 'in_progress')
+            ->first();
+
+        if (! $attempt) {
+            $attemptCount = QuizAttempt::where('quiz_id', $quiz->id)->where('student_id', $user->id)->count();
+
+            if ($attemptCount >= $quiz->max_attempts) {
+                $last = QuizAttempt::where('quiz_id', $quiz->id)->where('student_id', $user->id)->latest('attempt_number')->first();
+
+                return redirect()->route('quiz-attempts.result', [$course, $quiz, $last])
+                    ->with('status', 'You have used all your attempts for this quiz.');
+            }
+
+            $attempt = QuizAttempt::create([
+                'quiz_id' => $quiz->id,
+                'student_id' => $user->id,
+                'attempt_number' => $attemptCount + 1,
+                'started_at' => now(),
+                'max_possible_score' => $quiz->totalPoints(),
+                'status' => 'in_progress',
+            ]);
+        }
+
+        return view('quiz_attempts.take', ['course' => $course, 'quiz' => $quiz, 'attempt' => $attempt]);
+    }
+
+    public function submit(Request $request, Course $course, Quiz $quiz, QuizAttempt $attempt): RedirectResponse
+    {
+        $user = Auth::user();
+        abort_unless($attempt->student_id === $user->id, 403);
+        abort_unless($attempt->quiz_id === $quiz->id && $quiz->course_id === $course->id, 404);
+        abort_unless($attempt->status === 'in_progress', 403, 'This attempt was already submitted.');
+
+        $answers = $request->input('answers', []);
+
+        DB::transaction(function () use ($quiz, $attempt, $answers) {
+            foreach ($quiz->questions as $question) {
+                $raw = $answers[$question->id] ?? null;
+
+                $payload = [
+                    'attempt_id' => $attempt->id,
+                    'question_id' => $question->id,
+                ];
+
+                if ($question->isObjective()) {
+                    $optionId = $raw ? (int) $raw : null;
+                    $option = $optionId ? $question->options->firstWhere('id', $optionId) : null;
+
+                    $payload['selected_option_id'] = $optionId;
+                    $payload['is_correct'] = $option?->is_correct ?? false;
+                    $payload['points_awarded'] = ($option?->is_correct ?? false) ? $question->points : 0;
+                    $payload['graded_by'] = null;
+                    $payload['graded_at'] = now();
+                } else {
+                    $payload['answer_text'] = $raw;
+                    $payload['points_awarded'] = null;
+                    $payload['is_correct'] = null;
+                }
+
+                QuizAttemptAnswer::updateOrCreate(
+                    ['attempt_id' => $attempt->id, 'question_id' => $question->id],
+                    $payload
+                );
+            }
+
+            $attempt->submitted_at = now();
+            $attempt->save();
+            $attempt->recalculate();
+        });
+
+        return redirect()->route('quiz-attempts.result', [$course, $quiz, $attempt]);
+    }
+
+    public function result(Course $course, Quiz $quiz, QuizAttempt $attempt): View
+    {
+        $user = Auth::user();
+        $canView = $attempt->student_id === $user->id || $course->isManageableBy($user);
+
+        abort_unless($canView, 403);
+        abort_unless($attempt->quiz_id === $quiz->id && $quiz->course_id === $course->id, 404);
+
+        $attempt->load(['answers.question.options', 'answers.selectedOption']);
+
+        return view('quiz_attempts.result', ['course' => $course, 'quiz' => $quiz, 'attempt' => $attempt]);
+    }
+
+    public function grade(Request $request, Course $course, Quiz $quiz, QuizAttempt $attempt): RedirectResponse
+    {
+        abort_unless($course->isManageableBy(Auth::user()), 403);
+        abort_unless($attempt->quiz_id === $quiz->id && $quiz->course_id === $course->id, 404);
+
+        $data = $request->validate([
+            'scores' => ['required', 'array'],
+            'scores.*' => ['nullable', 'numeric', 'min:0'],
+        ]);
+
+        DB::transaction(function () use ($data, $attempt) {
+            foreach ($data['scores'] as $answerId => $score) {
+                if ($score === null || $score === '') {
+                    continue;
+                }
+
+                $answer = QuizAttemptAnswer::where('attempt_id', $attempt->id)->findOrFail($answerId);
+
+                $answer->update([
+                    'points_awarded' => min((float) $score, (float) $answer->question->points),
+                    'is_correct' => null,
+                    'graded_by' => Auth::id(),
+                    'graded_at' => now(),
+                ]);
+            }
+
+            $attempt->recalculate();
+
+            if ($attempt->status === 'graded') {
+                Notification::create([
+                    'user_id' => $attempt->student_id,
+                    'type' => 'quiz_graded',
+                    'title' => 'Quiz graded',
+                    'message' => "\"{$attempt->quiz->title}\" was graded: {$attempt->score}/{$attempt->max_possible_score}.",
+                    'url' => route('quiz-attempts.result', [$course, $quiz, $attempt]),
+                ]);
+            }
+        });
+
+        return back()->with('status', 'Grades saved.');
+    }
+}
