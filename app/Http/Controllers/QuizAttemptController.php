@@ -56,7 +56,29 @@ class QuizAttemptController extends Controller
 
         $questions = $quiz->shuffle_questions ? $quiz->questions->shuffle($attempt->id) : $quiz->questions;
 
-        return view('quiz_attempts.take', ['course' => $course, 'quiz' => $quiz, 'attempt' => $attempt, 'questions' => $questions]);
+        if ($quiz->shuffle_choices) {
+            foreach ($questions as $question) {
+                if (in_array($question->type, ['multiple_choice', 'multiple_answer'], true)) {
+                    $question->setRelation('options', $question->options->shuffle($attempt->id + $question->id));
+                }
+            }
+        }
+
+        // Grouped into type sections ("Part I: Multiple Choice", etc.) for
+        // display; a shuffle above still lands within its own section since
+        // groupedForDisplay() preserves relative order per group. Flattening
+        // the groups back out gives the one-question-per-page mode the same
+        // final order to index into.
+        $groupedQuestions = QuizQuestion::groupedForDisplay($questions);
+        $orderedQuestions = collect($groupedQuestions)->flatMap(fn ($g) => $g['questions'])->values();
+
+        return view('quiz_attempts.take', [
+            'course' => $course,
+            'quiz' => $quiz,
+            'attempt' => $attempt,
+            'questions' => $orderedQuestions,
+            'groupedQuestions' => $groupedQuestions,
+        ]);
     }
 
     public function submit(Request $request, Course $course, Quiz $quiz, QuizAttempt $attempt): RedirectResponse
@@ -193,7 +215,12 @@ class QuizAttemptController extends Controller
 
         $attempt->load(['answers.question.options', 'answers.selectedOption', 'answers.selections']);
 
-        return view('quiz_attempts.result', ['course' => $course, 'quiz' => $quiz, 'attempt' => $attempt]);
+        return view('quiz_attempts.result', [
+            'course' => $course,
+            'quiz' => $quiz,
+            'attempt' => $attempt,
+            'isFaculty' => $course->isManageableBy($user),
+        ]);
     }
 
     public function grade(Request $request, Course $course, Quiz $quiz, QuizAttempt $attempt): RedirectResponse

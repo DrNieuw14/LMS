@@ -30,6 +30,27 @@ class QuizQuestion extends Model
     /** Free text, always graded by a human. */
     public const MANUAL_TYPES = ['short_answer', 'essay'];
 
+    /**
+     * Display order for grouping a quiz's questions into type sections
+     * ("Part I: Multiple Choice", etc.) — objective/short types first,
+     * longer-form response types last.
+     */
+    public const SECTION_ORDER = [
+        'multiple_choice', 'true_false', 'multiple_answer', 'matching',
+        'fill_blank', 'numerical', 'short_answer', 'essay',
+    ];
+
+    public const SECTION_INTRO = [
+        'multiple_choice' => 'Multiple Choice: Choose the best answer.',
+        'true_false' => 'True or False: Determine whether each statement is true or false.',
+        'multiple_answer' => 'Multiple Answer: Select all answers that apply.',
+        'matching' => 'Matching: Match each item to its correct pair.',
+        'fill_blank' => 'Fill in the Blank: Complete each statement with the correct answer.',
+        'numerical' => 'Numerical: Provide the numeric answer for each item.',
+        'short_answer' => 'Identification: Provide a brief, specific answer for each item.',
+        'essay' => 'Essay: Answer each question in complete sentences or paragraphs.',
+    ];
+
     protected $fillable = [
         'course_id', 'type', 'question_text', 'points', 'correct_answer', 'tolerance', 'accepted_answers',
     ];
@@ -93,5 +114,30 @@ class QuizQuestion extends Model
     public function isAutoGraded(): bool
     {
         return ! $this->isManual();
+    }
+
+    /**
+     * Groups an already-ordered collection of questions into type sections
+     * (canonical order, not alphabetical) for display — e.g. all Multiple
+     * Choice together under one instruction line, then True/False, etc.
+     * Each group keeps whatever relative order the input collection had
+     * (so a per-student shuffle stays intact within its section).
+     *
+     * @param  \Illuminate\Support\Collection<int, self>  $questions
+     * @return array<int, array{type: string, intro: ?string, questions: \Illuminate\Support\Collection}>
+     */
+    public static function groupedForDisplay($questions): array
+    {
+        $groups = $questions->groupBy('type');
+
+        return collect(self::SECTION_ORDER)
+            ->filter(fn ($type) => $groups->has($type))
+            ->map(fn ($type) => [
+                'type' => $type,
+                'intro' => self::SECTION_INTRO[$type] ?? null,
+                'questions' => $groups->get($type),
+            ])
+            ->values()
+            ->all();
     }
 }

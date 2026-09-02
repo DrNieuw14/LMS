@@ -108,6 +108,9 @@ Route::middleware(['auth', 'verified', 'role:faculty,admin'])->group(function ()
     Route::get('/courses/{course}/assignments/create', [AssignmentController::class, 'create'])->name('assignments.create');
     Route::post('/courses/{course}/assignments', [AssignmentController::class, 'store'])->name('assignments.store');
     Route::delete('/courses/{course}/assignments/{assignment}', [AssignmentController::class, 'destroy'])->name('assignments.destroy');
+    Route::post('/courses/{course}/assignments/{assignment}/publish', [AssignmentController::class, 'publish'])->name('assignments.publish');
+    Route::post('/courses/{course}/assignments/{assignment}/archive', [AssignmentController::class, 'archive'])->name('assignments.archive');
+    Route::post('/courses/{course}/assignments/{assignment}/restore', [AssignmentController::class, 'restore'])->name('assignments.restore');
     Route::post('/courses/{course}/assignments/{assignment}/submissions/{submission}/grade', [SubmissionController::class, 'grade'])->name('submissions.grade');
 
     Route::get('/courses/{course}/question-bank', [QuestionBankController::class, 'index'])->name('question-bank.index');
@@ -120,7 +123,11 @@ Route::middleware(['auth', 'verified', 'role:faculty,admin'])->group(function ()
     Route::get('/courses/{course}/quizzes/create', [QuizController::class, 'create'])->name('quizzes.create');
     Route::post('/courses/{course}/quizzes', [QuizController::class, 'store'])->name('quizzes.store');
     Route::get('/courses/{course}/quizzes/{quiz}', [QuizController::class, 'show'])->name('quizzes.show');
+    Route::get('/courses/{course}/quizzes/{quiz}/preview', [QuizController::class, 'preview'])->name('quizzes.preview');
     Route::delete('/courses/{course}/quizzes/{quiz}', [QuizController::class, 'destroy'])->name('quizzes.destroy');
+    Route::post('/courses/{course}/quizzes/{quiz}/publish', [QuizController::class, 'publish'])->name('quizzes.publish');
+    Route::post('/courses/{course}/quizzes/{quiz}/archive', [QuizController::class, 'archive'])->name('quizzes.archive');
+    Route::post('/courses/{course}/quizzes/{quiz}/restore', [QuizController::class, 'restore'])->name('quizzes.restore');
     Route::post('/courses/{course}/quizzes/{quiz}/attempts/{attempt}/grade', [QuizAttemptController::class, 'grade'])->name('quiz-attempts.grade');
 
     Route::post('/courses/{course}/regenerate-join-code', [CourseController::class, 'regenerateJoinCode'])->name('courses.regenerate-join-code');

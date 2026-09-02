@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\AssessmentStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -12,14 +13,18 @@ class Quiz extends Model
 {
     public const TYPES = ['quiz', 'exam'];
 
+    /** Stored/manual states. Everything else in the lifecycle is computed — see lifecycleStatus(). */
+    public const STATUSES = ['draft', 'active', 'archived'];
+
     public const TYPE_META = [
-        'quiz' => ['icon' => '📝', 'label' => 'Quiz', 'description' => 'Short assessment', 'grading' => 'Mostly automatic'],
-        'exam' => ['icon' => '📋', 'label' => 'Exam', 'description' => 'Major assessment', 'grading' => 'Automatic/Manual'],
+        'quiz' => ['icon' => '📝', 'label' => 'Quiz', 'description' => 'Short assessment', 'grading' => 'Mostly automatic', 'category' => 'assessment'],
+        'exam' => ['icon' => '📋', 'label' => 'Exam', 'description' => 'Major assessment', 'grading' => 'Automatic/Manual', 'category' => 'assessment'],
     ];
 
     protected $fillable = [
-        'course_id', 'course_module_id', 'type', 'title', 'description', 'time_limit_minutes',
-        'available_from', 'available_until', 'max_attempts', 'shuffle_questions', 'created_by',
+        'course_id', 'course_module_id', 'type', 'status', 'title', 'description', 'time_limit_minutes',
+        'available_from', 'available_until', 'max_attempts', 'shuffle_questions', 'shuffle_choices',
+        'one_question_per_page', 'allow_backtracking', 'show_results', 'show_correct_answers', 'created_by',
     ];
 
     protected function casts(): array
@@ -28,6 +33,11 @@ class Quiz extends Model
             'available_from' => 'datetime',
             'available_until' => 'datetime',
             'shuffle_questions' => 'boolean',
+            'shuffle_choices' => 'boolean',
+            'one_question_per_page' => 'boolean',
+            'allow_backtracking' => 'boolean',
+            'show_results' => 'boolean',
+            'show_correct_answers' => 'boolean',
         ];
     }
 
@@ -90,6 +100,10 @@ class Quiz extends Model
 
     public function isAvailable(): bool
     {
+        if ($this->status !== 'active') {
+            return false;
+        }
+
         $now = now();
 
         if ($this->available_from && $now->isBefore($this->available_from)) {
@@ -101,5 +115,40 @@ class Quiz extends Model
         }
 
         return true;
+    }
+
+    /**
+     * Draft/Archived are stored as-is. Otherwise the visible lifecycle stage
+     * is computed from the availability window and how many attempts still
+     * need manual grading.
+     */
+    public function lifecycleStatus(): string
+    {
+        if ($this->status === 'draft' || $this->status === 'archived') {
+            return $this->status;
+        }
+
+        $now = now();
+
+        if ($this->available_from && $now->isBefore($this->available_from)) {
+            return 'scheduled';
+        }
+
+        if (! $this->available_until || $now->isBefore($this->available_until)) {
+            return 'ongoing';
+        }
+
+        $attempts = $this->relationLoaded('attempts') ? $this->attempts : $this->attempts()->get();
+
+        if ($attempts->isEmpty()) {
+            return 'closed';
+        }
+
+        return $attempts->where('needs_manual_grading', true)->isNotEmpty() ? 'grading' : 'completed';
+    }
+
+    public function statusMeta(): array
+    {
+        return AssessmentStatus::meta($this->lifecycleStatus());
     }
 }

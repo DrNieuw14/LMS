@@ -42,10 +42,14 @@ class AssignmentController extends Controller
             'max_score' => ['required', 'numeric', 'min:0'],
             'allow_late' => ['nullable', 'boolean'],
             'course_module_id' => ['nullable', 'exists:course_modules,id'],
+            'save_as_draft' => ['nullable', 'boolean'],
         ]);
+
+        $isDraft = $request->boolean('save_as_draft');
 
         $assignment = $course->assignments()->create([
             'type' => $data['type'],
+            'status' => $isDraft ? 'draft' : 'active',
             'title' => $data['title'],
             'description' => $data['description'] ?? null,
             'instructions' => $data['instructions'] ?? null,
@@ -61,7 +65,9 @@ class AssignmentController extends Controller
             $this->notifier->notifyPosted($assignment);
         }
 
-        return redirect()->route('assignments.show', [$course, $assignment])->with('status', 'Assignment posted.');
+        $statusMessage = $isDraft ? 'Assignment saved as draft.' : 'Assignment posted.';
+
+        return redirect()->route('assignments.show', [$course, $assignment])->with('status', $statusMessage);
     }
 
     public function show(Course $course, Assignment $assignment): View
@@ -78,8 +84,11 @@ class AssignmentController extends Controller
         }
 
         if (! $assignment->isPosted()) {
-            return redirect()->route('courses.show', $course)
-                ->with('status', 'That assignment isn\'t posted yet — check back on '.$assignment->available_from->format('M d, Y g:i A').'.');
+            $message = $assignment->available_from
+                ? 'That assignment isn\'t posted yet — check back on '.$assignment->available_from->format('M d, Y g:i A').'.'
+                : 'That assignment isn\'t posted yet.';
+
+            return redirect()->route('courses.show', $course)->with('status', $message);
         }
 
         // Student: only their own submission, if any.
@@ -96,5 +105,39 @@ class AssignmentController extends Controller
         $assignment->delete();
 
         return redirect()->route('courses.show', $course)->with('status', 'Assignment deleted.');
+    }
+
+    public function publish(Course $course, Assignment $assignment): RedirectResponse
+    {
+        abort_unless($course->isManageableBy(Auth::user()), 403);
+        abort_unless($assignment->course_id === $course->id, 404);
+
+        $assignment->update(['status' => 'active']);
+
+        if ($assignment->isPosted()) {
+            $this->notifier->notifyPosted($assignment);
+        }
+
+        return back()->with('status', 'Assignment published.');
+    }
+
+    public function archive(Course $course, Assignment $assignment): RedirectResponse
+    {
+        abort_unless($course->isManageableBy(Auth::user()), 403);
+        abort_unless($assignment->course_id === $course->id, 404);
+
+        $assignment->update(['status' => 'archived']);
+
+        return back()->with('status', 'Assignment archived.');
+    }
+
+    public function restore(Course $course, Assignment $assignment): RedirectResponse
+    {
+        abort_unless($course->isManageableBy(Auth::user()), 403);
+        abort_unless($assignment->course_id === $course->id, 404);
+
+        $assignment->update(['status' => 'active']);
+
+        return back()->with('status', 'Assignment restored.');
     }
 }

@@ -16,18 +16,26 @@
             </div>
         @endif
 
-        <div class="mb-6 p-4 rounded-lg {{ $attempt->needs_manual_grading ? 'bg-yellow-50 border border-yellow-200' : 'bg-green-50 border border-green-200' }}">
-            @if($attempt->needs_manual_grading)
-                <p class="font-semibold text-yellow-800">⏳ Pending manual grading</p>
-                <p class="text-sm text-yellow-700">Some answers still need to be reviewed by your instructor.</p>
-            @else
-                <p class="font-semibold text-green-800 text-lg">
-                    Score: {{ $attempt->score }} / {{ $attempt->max_possible_score }}
-                    ({{ $attempt->max_possible_score > 0 ? round(($attempt->score / $attempt->max_possible_score) * 100) : 0 }}%)
-                </p>
-            @endif
-        </div>
+        @if(! $isFaculty && ! $quiz->show_results)
+            <div class="mb-6 p-4 rounded-lg bg-blue-50 border border-blue-200">
+                <p class="font-semibold text-blue-800">✅ Submitted</p>
+                <p class="text-sm text-blue-700">Your answers were recorded. Your instructor will share your results.</p>
+            </div>
+        @else
+            <div class="mb-6 p-4 rounded-lg {{ $attempt->needs_manual_grading ? 'bg-yellow-50 border border-yellow-200' : 'bg-green-50 border border-green-200' }}">
+                @if($attempt->needs_manual_grading)
+                    <p class="font-semibold text-yellow-800">⏳ Pending manual grading</p>
+                    <p class="text-sm text-yellow-700">Some answers still need to be reviewed by your instructor.</p>
+                @else
+                    <p class="font-semibold text-green-800 text-lg">
+                        Score: {{ $attempt->score }} / {{ $attempt->max_possible_score }}
+                        ({{ $attempt->max_possible_score > 0 ? round(($attempt->score / $attempt->max_possible_score) * 100) : 0 }}%)
+                    </p>
+                @endif
+            </div>
+        @endif
 
+        @if($isFaculty || ($quiz->show_results && $quiz->show_correct_answers))
         <div class="space-y-3">
             @foreach($attempt->answers as $answer)
                 @php($question = $answer->question)
@@ -86,6 +94,7 @@
                 </div>
             @endforeach
         </div>
+        @endif
 
     </div>
 </x-app-layout>

@@ -7,7 +7,7 @@
 
     <div class="bg-white rounded-xl shadow-lg p-6 lg:p-8 max-w-2xl">
 
-        <form method="POST" action="{{ route('assignments.store', $course) }}" class="space-y-4">
+        <form method="POST" action="{{ route('assignments.store', $course) }}" class="space-y-4" x-data="{ draft: false }">
             @csrf
 
             <div>
@@ -88,10 +88,15 @@
                 Allow late submissions
             </label>
 
+            <label class="flex items-center gap-2 text-sm text-gray-700">
+                <input type="checkbox" name="save_as_draft" value="1" x-model="draft">
+                Save as draft (hidden from students until you publish it)
+            </label>
+
             <div class="flex justify-end gap-3 pt-2">
                 <a href="{{ route('courses.show', $course) }}" class="px-4 py-2 rounded-lg border text-gray-600 hover:bg-gray-50">Cancel</a>
                 <button type="submit" class="bg-gradient-to-r from-green-500 to-blue-500 text-white px-4 py-2 rounded-lg shadow hover:opacity-90">
-                    Post Assessment
+                    <span x-text="draft ? 'Save Draft' : 'Post Assessment'"></span>
                 </button>
             </div>
         </form>

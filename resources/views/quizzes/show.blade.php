@@ -7,20 +7,50 @@
                 </a>
                 <h2 class="font-semibold text-xl text-gray-800 leading-tight mt-1">
                     {{ $quiz->typeMeta()['icon'] }} {{ $quiz->title }}
+                    @php($statusMeta = $quiz->statusMeta())
+                    <span class="text-xs font-semibold px-2 py-0.5 rounded-full align-middle {{ $statusMeta['badge'] }}">{{ $statusMeta['icon'] }} {{ $statusMeta['label'] }}</span>
                 </h2>
                 <p class="text-sm text-gray-500">
                     {{ $quiz->typeMeta()['label'] }} · {{ $course->code }} · {{ $quiz->questions->count() }} questions · {{ $quiz->totalPoints() }} pts total · Max attempts: {{ $quiz->max_attempts }}
                 </p>
             </div>
 
-            <form method="POST" action="{{ route('quizzes.destroy', [$course, $quiz]) }}"
-                onsubmit="return lmsConfirm(event, 'Delete this quiz and all attempts?')">
-                @csrf
-                @method('DELETE')
-                <button type="submit" class="bg-white border px-4 py-2 rounded-lg shadow-sm hover:bg-gray-50 text-sm text-red-600">
-                    🗑 Delete
-                </button>
-            </form>
+            <div class="flex gap-2">
+                <a href="{{ route('quizzes.preview', [$course, $quiz]) }}"
+                    class="bg-white border px-4 py-2 rounded-lg shadow-sm hover:bg-gray-50 text-sm text-gray-700">
+                    🔍 Preview
+                </a>
+
+                @if($quiz->status === 'draft')
+                    <a href="{{ route('quizzes.preview', [$course, $quiz]) }}"
+                        class="bg-green-600 text-white px-4 py-2 rounded-lg shadow-sm hover:bg-green-700 text-sm">
+                        🚀 Preview &amp; Publish
+                    </a>
+                @elseif($quiz->status === 'archived')
+                    <form method="POST" action="{{ route('quizzes.restore', [$course, $quiz]) }}">
+                        @csrf
+                        <button type="submit" class="bg-white border px-4 py-2 rounded-lg shadow-sm hover:bg-gray-50 text-sm text-gray-700">
+                            ♻️ Restore
+                        </button>
+                    </form>
+                @else
+                    <form method="POST" action="{{ route('quizzes.archive', [$course, $quiz]) }}">
+                        @csrf
+                        <button type="submit" class="bg-white border px-4 py-2 rounded-lg shadow-sm hover:bg-gray-50 text-sm text-gray-700">
+                            📦 Archive
+                        </button>
+                    </form>
+                @endif
+
+                <form method="POST" action="{{ route('quizzes.destroy', [$course, $quiz]) }}"
+                    onsubmit="return lmsConfirm(event, 'Delete this quiz and all attempts?')">
+                    @csrf
+                    @method('DELETE')
+                    <button type="submit" class="bg-white border px-4 py-2 rounded-lg shadow-sm hover:bg-gray-50 text-sm text-red-600">
+                        🗑 Delete
+                    </button>
+                </form>
+            </div>
         </div>
     </x-slot>
 

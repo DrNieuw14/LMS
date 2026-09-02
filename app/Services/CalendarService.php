@@ -67,6 +67,7 @@ class CalendarService
 
         if (in_array('activity', $types, true)) {
             $assignments = Assignment::whereIn('course_id', $courseIds)
+                ->where('status', 'active')
                 ->whereBetween('due_at', [$from, $to])
                 ->with('course')
                 ->get();
@@ -87,6 +88,7 @@ class CalendarService
 
         if (in_array('quiz', $types, true)) {
             $quizzes = Quiz::whereIn('course_id', $courseIds)
+                ->where('status', 'active')
                 ->whereNotNull('available_from')
                 ->whereBetween('available_from', [$from, $to])
                 ->with('course')

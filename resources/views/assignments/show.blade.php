@@ -7,20 +7,47 @@
                 </a>
                 <h2 class="font-semibold text-xl text-gray-800 leading-tight mt-1">
                     {{ $assignment->typeMeta()['icon'] }} {{ $assignment->title }}
+                    @php($statusMeta = $assignment->statusMeta())
+                    <span class="text-xs font-semibold px-2 py-0.5 rounded-full align-middle {{ $statusMeta['badge'] }}">{{ $statusMeta['icon'] }} {{ $statusMeta['label'] }}</span>
                 </h2>
                 <p class="text-sm text-gray-500">
                     {{ $assignment->typeMeta()['label'] }} · {{ $course->code }} · Due {{ $assignment->due_at->format('M d, Y g:i A') }} · {{ $assignment->max_score }} pts
                 </p>
             </div>
 
-            <form method="POST" action="{{ route('assignments.destroy', [$course, $assignment]) }}"
-                onsubmit="return lmsConfirm(event, 'Delete this assignment and all submissions?')">
-                @csrf
-                @method('DELETE')
-                <button type="submit" class="bg-white border px-4 py-2 rounded-lg shadow-sm hover:bg-gray-50 text-sm text-red-600">
-                    🗑 Delete
-                </button>
-            </form>
+            <div class="flex gap-2">
+                @if($assignment->status === 'draft')
+                    <form method="POST" action="{{ route('assignments.publish', [$course, $assignment]) }}">
+                        @csrf
+                        <button type="submit" class="bg-green-600 text-white px-4 py-2 rounded-lg shadow-sm hover:bg-green-700 text-sm">
+                            🚀 Publish
+                        </button>
+                    </form>
+                @elseif($assignment->status === 'archived')
+                    <form method="POST" action="{{ route('assignments.restore', [$course, $assignment]) }}">
+                        @csrf
+                        <button type="submit" class="bg-white border px-4 py-2 rounded-lg shadow-sm hover:bg-gray-50 text-sm text-gray-700">
+                            ♻️ Restore
+                        </button>
+                    </form>
+                @else
+                    <form method="POST" action="{{ route('assignments.archive', [$course, $assignment]) }}">
+                        @csrf
+                        <button type="submit" class="bg-white border px-4 py-2 rounded-lg shadow-sm hover:bg-gray-50 text-sm text-gray-700">
+                            📦 Archive
+                        </button>
+                    </form>
+                @endif
+
+                <form method="POST" action="{{ route('assignments.destroy', [$course, $assignment]) }}"
+                    onsubmit="return lmsConfirm(event, 'Delete this assignment and all submissions?')">
+                    @csrf
+                    @method('DELETE')
+                    <button type="submit" class="bg-white border px-4 py-2 rounded-lg shadow-sm hover:bg-gray-50 text-sm text-red-600">
+                        🗑 Delete
+                    </button>
+                </form>
+            </div>
         </div>
     </x-slot>
 

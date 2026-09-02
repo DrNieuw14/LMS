@@ -16,69 +16,70 @@
         @endif
 
         <form method="POST" action="{{ route('quiz-attempts.submit', [$course, $quiz, $attempt]) }}"
-            onsubmit="return lmsConfirm(event, 'Submit your answers? You cannot change them after submitting.')">
+            onsubmit="return lmsConfirm(event, 'Submit your answers? You cannot change them after submitting.')"
+            @if($quiz->one_question_per_page)
+                x-data="{ step: 0, total: {{ $questions->count() }} }"
+            @endif>
             @csrf
 
-            @foreach($questions as $i => $question)
-                <div class="border rounded-lg p-4 mb-4">
-                    <p class="font-medium text-gray-800 mb-3">
-                        {{ $i + 1 }}. {{ $question->question_text }}
-                        <span class="text-xs text-gray-400 font-normal">({{ $quiz->pointsFor($question) }} pts)</span>
-                    </p>
-
-                    @if($question->isSingleSelect())
-                        <div class="space-y-2">
-                            @foreach($question->options as $option)
-                                <label class="flex items-center gap-2 text-sm">
-                                    <input type="radio" name="answers[{{ $question->id }}]" value="{{ $option->id }}">
-                                    {{ $option->option_text }}
-                                </label>
-                            @endforeach
-                        </div>
-                    @elseif($question->isMultiSelect())
-                        <p class="text-xs text-gray-400 mb-2">Select all that apply.</p>
-                        <div class="space-y-2">
-                            @foreach($question->options as $option)
-                                <label class="flex items-center gap-2 text-sm">
-                                    <input type="checkbox" name="answers[{{ $question->id }}][]" value="{{ $option->id }}">
-                                    {{ $option->option_text }}
-                                </label>
-                            @endforeach
-                        </div>
-                    @elseif($question->isMatching())
-                        @php($choices = $question->options->pluck('match_text')->filter()->unique()->sort()->values())
-                        <p class="text-xs text-gray-400 mb-2">Match each prompt to the correct answer.</p>
-                        <div class="space-y-2">
-                            @foreach($question->options as $option)
-                                <div class="flex items-center gap-3 text-sm">
-                                    <span class="flex-1">{{ $option->option_text }}</span>
-                                    <select name="answers[{{ $question->id }}][{{ $option->id }}]"
-                                        class="border-gray-300 rounded-md shadow-sm text-sm">
-                                        <option value="">Select match...</option>
-                                        @foreach($choices as $choice)
-                                            <option value="{{ $choice }}">{{ $choice }}</option>
-                                        @endforeach
-                                    </select>
-                                </div>
-                            @endforeach
-                        </div>
-                    @elseif($question->isNumerical())
-                        <input type="number" step="any" name="answers[{{ $question->id }}]"
-                            class="border-gray-300 rounded-md shadow-sm block w-full text-sm max-w-xs" placeholder="Your answer...">
-                    @elseif($question->isFillBlank())
-                        <input type="text" name="answers[{{ $question->id }}]"
-                            class="border-gray-300 rounded-md shadow-sm block w-full text-sm" placeholder="Your answer...">
-                    @else
-                        <textarea name="answers[{{ $question->id }}]" rows="{{ $question->type === 'essay' ? 5 : 2 }}"
-                            class="border-gray-300 rounded-md shadow-sm block w-full text-sm"
-                            placeholder="{{ $question->type === 'essay' ? 'Write your essay answer...' : 'Your answer...' }}"></textarea>
-                    @endif
+            @if($quiz->one_question_per_page)
+                <div class="mb-4">
+                    <div class="flex justify-between text-xs text-gray-500 mb-1">
+                        <span>Question <span x-text="step + 1"></span> of {{ $questions->count() }}</span>
+                        <span x-text="Math.round(((step + 1) / total) * 100) + '%'"></span>
+                    </div>
+                    <div class="h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                        <div class="h-full bg-gradient-to-r from-green-500 to-blue-500" :style="'width: ' + (((step + 1) / total) * 100) + '%'"></div>
+                    </div>
                 </div>
-            @endforeach
 
-            <button type="submit" class="bg-gradient-to-r from-green-500 to-blue-500 text-white px-6 py-2 rounded-lg shadow hover:opacity-90">
-                Submit {{ $quiz->typeMeta()['label'] }}
-            </button>
+                @foreach($questions as $i => $question)
+                    <div :class="step === {{ $i }} ? '' : 'hidden'" class="border rounded-lg p-4 mb-4">
+                        <p class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">
+                            {{ \App\Models\QuizQuestion::SECTION_INTRO[$question->type] ?? '' }}
+                        </p>
+                        @include('quiz_attempts.partials.question', ['question' => $question, 'number' => $i + 1, 'quiz' => $quiz])
+                    </div>
+                @endforeach
+
+                <div class="flex justify-between items-center">
+                    @if($quiz->allow_backtracking)
+                        <button type="button" x-show="step > 0" @click="step--"
+                            class="border px-4 py-2 rounded-lg text-gray-600 hover:bg-gray-50">← Previous</button>
+                        <span x-show="step === 0"></span>
+                    @else
+                        <span></span>
+                    @endif
+
+                    <button type="button" x-show="step < total - 1" @click="step++"
+                        class="bg-gradient-to-r from-green-500 to-blue-500 text-white px-6 py-2 rounded-lg shadow hover:opacity-90">
+                        Next →
+                    </button>
+
+                    <button type="submit" x-show="step === total - 1"
+                        class="bg-gradient-to-r from-green-500 to-blue-500 text-white px-6 py-2 rounded-lg shadow hover:opacity-90">
+                        Submit {{ $quiz->typeMeta()['label'] }}
+                    </button>
+                </div>
+            @else
+                @php($number = 0)
+                @foreach($groupedQuestions as $section)
+                    <div class="mb-2 mt-6 first:mt-0">
+                        <p class="text-xs font-semibold text-gray-500 uppercase tracking-wide">{{ $section['intro'] }}</p>
+                    </div>
+
+                    @foreach($section['questions'] as $question)
+                        @php($number++)
+                        <div class="border rounded-lg p-4 mb-4">
+                            @include('quiz_attempts.partials.question', ['question' => $question, 'number' => $number, 'quiz' => $quiz])
+                        </div>
+                    @endforeach
+                @endforeach
+
+                <button type="submit" class="bg-gradient-to-r from-green-500 to-blue-500 text-white px-6 py-2 rounded-lg shadow hover:opacity-90">
+                    Submit {{ $quiz->typeMeta()['label'] }}
+                </button>
+            @endif
         </form>
 
     </div>
