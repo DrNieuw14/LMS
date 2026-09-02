@@ -6,6 +6,7 @@ use App\Models\Course;
 use App\Models\Quiz;
 use App\Models\QuizAttempt;
 use App\Models\QuizAttemptAnswer;
+use App\Models\QuizQuestion;
 use App\Models\Notification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -53,7 +54,9 @@ class QuizAttemptController extends Controller
             ]);
         }
 
-        return view('quiz_attempts.take', ['course' => $course, 'quiz' => $quiz, 'attempt' => $attempt]);
+        $questions = $quiz->shuffle_questions ? $quiz->questions->shuffle($attempt->id) : $quiz->questions;
+
+        return view('quiz_attempts.take', ['course' => $course, 'quiz' => $quiz, 'attempt' => $attempt, 'questions' => $questions]);
     }
 
     public function submit(Request $request, Course $course, Quiz $quiz, QuizAttempt $attempt): RedirectResponse
@@ -63,36 +66,13 @@ class QuizAttemptController extends Controller
         abort_unless($attempt->quiz_id === $quiz->id && $quiz->course_id === $course->id, 404);
         abort_unless($attempt->status === 'in_progress', 403, 'This attempt was already submitted.');
 
+        $quiz->load(['questions.options']);
+
         $answers = $request->input('answers', []);
 
         DB::transaction(function () use ($quiz, $attempt, $answers) {
             foreach ($quiz->questions as $question) {
-                $raw = $answers[$question->id] ?? null;
-
-                $payload = [
-                    'attempt_id' => $attempt->id,
-                    'question_id' => $question->id,
-                ];
-
-                if ($question->isObjective()) {
-                    $optionId = $raw ? (int) $raw : null;
-                    $option = $optionId ? $question->options->firstWhere('id', $optionId) : null;
-
-                    $payload['selected_option_id'] = $optionId;
-                    $payload['is_correct'] = $option?->is_correct ?? false;
-                    $payload['points_awarded'] = ($option?->is_correct ?? false) ? $question->points : 0;
-                    $payload['graded_by'] = null;
-                    $payload['graded_at'] = now();
-                } else {
-                    $payload['answer_text'] = $raw;
-                    $payload['points_awarded'] = null;
-                    $payload['is_correct'] = null;
-                }
-
-                QuizAttemptAnswer::updateOrCreate(
-                    ['attempt_id' => $attempt->id, 'question_id' => $question->id],
-                    $payload
-                );
+                $this->gradeQuestion($quiz, $attempt, $question, $answers[$question->id] ?? null);
             }
 
             $attempt->submitted_at = now();
@@ -103,6 +83,106 @@ class QuizAttemptController extends Controller
         return redirect()->route('quiz-attempts.result', [$course, $quiz, $attempt]);
     }
 
+    private function gradeQuestion(Quiz $quiz, QuizAttempt $attempt, QuizQuestion $question, mixed $raw): void
+    {
+        $points = $quiz->pointsFor($question);
+
+        $payload = [
+            'attempt_id' => $attempt->id,
+            'question_id' => $question->id,
+        ];
+
+        if ($question->isSingleSelect()) {
+            $optionId = $raw ? (int) $raw : null;
+            $option = $optionId ? $question->options->firstWhere('id', $optionId) : null;
+
+            $payload['selected_option_id'] = $optionId;
+            $payload['is_correct'] = $option?->is_correct ?? false;
+            $payload['points_awarded'] = ($option?->is_correct ?? false) ? $points : 0;
+            $payload['graded_at'] = now();
+        } elseif ($question->isMultiSelect()) {
+            $submittedIds = collect((array) $raw)->map(fn ($v) => (int) $v)->sort()->values();
+            $correctIds = $question->options->where('is_correct', true)->pluck('id')->sort()->values();
+
+            $payload['is_correct'] = $submittedIds->all() === $correctIds->all();
+            $payload['points_awarded'] = $payload['is_correct'] ? $points : 0;
+            $payload['graded_at'] = now();
+        } elseif ($question->isMatching()) {
+            $submitted = (array) $raw; // [option_id => matched text]
+            $total = $question->options->count();
+            $correctCount = $question->options->filter(function ($option) use ($submitted) {
+                $answer = trim((string) ($submitted[$option->id] ?? ''));
+
+                return $answer !== '' && strcasecmp($answer, (string) $option->match_text) === 0;
+            })->count();
+
+            $payload['is_correct'] = $total > 0 && $correctCount === $total;
+            $payload['points_awarded'] = $total > 0 ? round(($correctCount / $total) * $points, 2) : 0;
+            $payload['graded_at'] = now();
+        } elseif ($question->isNumerical()) {
+            $payload['answer_text'] = $raw !== null ? (string) $raw : null;
+
+            $submittedNumber = is_numeric($raw) ? (float) $raw : null;
+            $correct = $submittedNumber !== null
+                && $question->correct_answer !== null
+                && abs($submittedNumber - (float) $question->correct_answer) <= (float) ($question->tolerance ?? 0);
+
+            $payload['is_correct'] = $correct;
+            $payload['points_awarded'] = $correct ? $points : 0;
+            $payload['graded_at'] = now();
+        } elseif ($question->isFillBlank()) {
+            $payload['answer_text'] = $raw;
+
+            $normalized = strtolower(trim((string) $raw));
+            $accepted = collect($question->accepted_answers ?? [])->map(fn ($a) => strtolower(trim($a)));
+            $correct = $normalized !== '' && $accepted->contains($normalized);
+
+            $payload['is_correct'] = $correct;
+            $payload['points_awarded'] = $correct ? $points : 0;
+            $payload['graded_at'] = now();
+        } else {
+            // Manual grading (short_answer, essay) — left pending for faculty.
+            $payload['answer_text'] = $raw;
+            $payload['points_awarded'] = null;
+            $payload['is_correct'] = null;
+        }
+
+        $answer = QuizAttemptAnswer::updateOrCreate(
+            ['attempt_id' => $attempt->id, 'question_id' => $question->id],
+            $payload
+        );
+
+        if ($question->isMultiSelect()) {
+            $answer->selections()->delete();
+            $submittedIds = collect((array) $raw)->map(fn ($v) => (int) $v);
+
+            foreach ($submittedIds as $optionId) {
+                $option = $question->options->firstWhere('id', $optionId);
+
+                if ($option) {
+                    $answer->selections()->create([
+                        'quiz_question_option_id' => $option->id,
+                        'is_correct' => $option->is_correct,
+                    ]);
+                }
+            }
+        } elseif ($question->isMatching()) {
+            $answer->selections()->delete();
+            $submitted = (array) $raw;
+
+            foreach ($question->options as $option) {
+                $responseText = $submitted[$option->id] ?? null;
+
+                $answer->selections()->create([
+                    'quiz_question_option_id' => $option->id,
+                    'response_text' => $responseText,
+                    'is_correct' => $responseText !== null && $responseText !== ''
+                        && strcasecmp(trim($responseText), (string) $option->match_text) === 0,
+                ]);
+            }
+        }
+    }
+
     public function result(Course $course, Quiz $quiz, QuizAttempt $attempt): View
     {
         $user = Auth::user();
@@ -111,7 +191,7 @@ class QuizAttemptController extends Controller
         abort_unless($canView, 403);
         abort_unless($attempt->quiz_id === $quiz->id && $quiz->course_id === $course->id, 404);
 
-        $attempt->load(['answers.question.options', 'answers.selectedOption']);
+        $attempt->load(['answers.question.options', 'answers.selectedOption', 'answers.selections']);
 
         return view('quiz_attempts.result', ['course' => $course, 'quiz' => $quiz, 'attempt' => $attempt]);
     }
@@ -126,7 +206,7 @@ class QuizAttemptController extends Controller
             'scores.*' => ['nullable', 'numeric', 'min:0'],
         ]);
 
-        DB::transaction(function () use ($data, $attempt) {
+        DB::transaction(function () use ($data, $attempt, $quiz) {
             foreach ($data['scores'] as $answerId => $score) {
                 if ($score === null || $score === '') {
                     continue;
@@ -135,7 +215,7 @@ class QuizAttemptController extends Controller
                 $answer = QuizAttemptAnswer::where('attempt_id', $attempt->id)->findOrFail($answerId);
 
                 $answer->update([
-                    'points_awarded' => min((float) $score, (float) $answer->question->points),
+                    'points_awarded' => min((float) $score, $quiz->pointsFor($answer->question)),
                     'is_correct' => null,
                     'graded_by' => Auth::id(),
                     'graded_at' => now(),

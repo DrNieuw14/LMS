@@ -45,7 +45,7 @@ class RegisteredUserController extends Controller
             'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:'.User::class],
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
             'role_id' => ['required', Rule::in($registrableRoles->pluck('id'))],
-            'student_number' => ['required_if:role_id,'.$studentRoleId, 'nullable', 'string', 'max:50', 'unique:'.User::class],
+            'student_number' => ['required_if:role_id,'.$studentRoleId, 'nullable', 'digits:9', 'unique:'.User::class],
             'employee_number' => ['required_if:role_id,'.$facultyRoleId, 'nullable', 'string', 'max:50', 'unique:'.User::class],
         ]);
 

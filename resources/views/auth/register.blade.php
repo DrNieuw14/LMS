@@ -35,7 +35,8 @@
 
             <div class="mt-4" x-show="role == {{ $studentRoleId ?? 'null' }}" x-cloak>
                 <x-input-label for="student_number" :value="__('Student Number')" />
-                <x-text-input id="student_number" class="block mt-1 w-full" type="text" name="student_number" :value="old('student_number')" autocomplete="off" />
+                <x-text-input id="student_number" class="block mt-1 w-full" type="text" name="student_number" :value="old('student_number')"
+                    autocomplete="off" inputmode="numeric" pattern="[0-9]{9}" maxlength="9" placeholder="9-digit student number" />
                 <x-input-error :messages="$errors->get('student_number')" class="mt-2" />
             </div>
 

@@ -4,18 +4,28 @@ namespace App\Http\Controllers;
 
 use App\Models\Assignment;
 use App\Models\Course;
+use App\Services\AssignmentNotificationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class AssignmentController extends Controller
 {
+    public function __construct(private AssignmentNotificationService $notifier)
+    {
+    }
+
     public function create(Course $course): View
     {
         abort_unless($course->isManageableBy(Auth::user()), 403);
 
-        return view('assignments.create', ['course' => $course]);
+        return view('assignments.create', [
+            'course' => $course,
+            'modules' => $course->modules,
+            'presetType' => request()->query('type'),
+        ]);
     }
 
     public function store(Request $request, Course $course): RedirectResponse
@@ -23,23 +33,33 @@ class AssignmentController extends Controller
         abort_unless($course->isManageableBy(Auth::user()), 403);
 
         $data = $request->validate([
+            'type' => ['required', Rule::in(Assignment::ESSENTIAL_TYPES)],
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
             'instructions' => ['nullable', 'string'],
-            'due_at' => ['required', 'date'],
+            'available_from' => ['nullable', 'date'],
+            'due_at' => ['required', 'date', 'after:available_from'],
             'max_score' => ['required', 'numeric', 'min:0'],
             'allow_late' => ['nullable', 'boolean'],
+            'course_module_id' => ['nullable', 'exists:course_modules,id'],
         ]);
 
         $assignment = $course->assignments()->create([
+            'type' => $data['type'],
             'title' => $data['title'],
             'description' => $data['description'] ?? null,
             'instructions' => $data['instructions'] ?? null,
+            'available_from' => $data['available_from'] ?? null,
             'due_at' => $data['due_at'],
             'max_score' => $data['max_score'],
             'allow_late' => $request->boolean('allow_late'),
+            'course_module_id' => $data['course_module_id'] ?? null,
             'created_by' => Auth::id(),
         ]);
+
+        if ($assignment->isPosted()) {
+            $this->notifier->notifyPosted($assignment);
+        }
 
         return redirect()->route('assignments.show', [$course, $assignment])->with('status', 'Assignment posted.');
     }
@@ -55,6 +75,11 @@ class AssignmentController extends Controller
             $assignment->load(['submissions.student']);
 
             return view('assignments.show', ['course' => $course, 'assignment' => $assignment]);
+        }
+
+        if (! $assignment->isPosted()) {
+            return redirect()->route('courses.show', $course)
+                ->with('status', 'That assignment isn\'t posted yet — check back on '.$assignment->available_from->format('M d, Y g:i A').'.');
         }
 
         // Student: only their own submission, if any.

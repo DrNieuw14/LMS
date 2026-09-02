@@ -2,11 +2,14 @@
     <x-slot name="header">
         <div class="flex items-center justify-between">
             <div>
-                <h2 class="font-semibold text-xl text-gray-800 leading-tight">
-                    {{ $quiz->title }}
+                <a href="{{ route('courses.show', $course) }}#activities" class="text-sm text-blue-600 hover:text-blue-800 hover:underline">
+                    &larr; {{ $course->code }} &middot; Activities
+                </a>
+                <h2 class="font-semibold text-xl text-gray-800 leading-tight mt-1">
+                    {{ $quiz->typeMeta()['icon'] }} {{ $quiz->title }}
                 </h2>
                 <p class="text-sm text-gray-500">
-                    {{ $course->code }} · {{ $quiz->questions->count() }} questions · {{ $quiz->totalPoints() }} pts total · Max attempts: {{ $quiz->max_attempts }}
+                    {{ $quiz->typeMeta()['label'] }} · {{ $course->code }} · {{ $quiz->questions->count() }} questions · {{ $quiz->totalPoints() }} pts total · Max attempts: {{ $quiz->max_attempts }}
                 </p>
             </div>
 
@@ -34,7 +37,7 @@
             @foreach($quiz->questions as $i => $question)
                 <div class="border rounded-lg p-3 text-sm">
                     <span class="font-medium">{{ $i + 1 }}. {{ $question->question_text }}</span>
-                    <span class="text-xs text-gray-400 ml-2">({{ ucfirst(str_replace('_', ' ', $question->type)) }}, {{ $question->points }} pts)</span>
+                    <span class="text-xs text-gray-400 ml-2">({{ ucfirst(str_replace('_', ' ', $question->type)) }}, {{ $quiz->pointsFor($question) }} pts)</span>
                 </div>
             @endforeach
         </div>
@@ -62,8 +65,8 @@
                                     <p class="text-sm text-gray-600 mt-1 whitespace-pre-line">{{ $answer->answer_text ?: '(no answer)' }}</p>
 
                                     <div class="flex items-center gap-2 mt-2">
-                                        <label class="text-xs text-gray-500">Score (max {{ $answer->question->points }}):</label>
-                                        <input type="number" step="0.01" min="0" max="{{ $answer->question->points }}"
+                                        <label class="text-xs text-gray-500">Score (max {{ $quiz->pointsFor($answer->question) }}):</label>
+                                        <input type="number" step="0.01" min="0" max="{{ $quiz->pointsFor($answer->question) }}"
                                             name="scores[{{ $answer->id }}]" class="border-gray-300 rounded-md shadow-sm text-sm w-24">
                                     </div>
                                 </div>

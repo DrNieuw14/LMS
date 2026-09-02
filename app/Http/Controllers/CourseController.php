@@ -3,26 +3,64 @@
 namespace App\Http\Controllers;
 
 use App\Models\Course;
+use App\Services\CourseRecommendationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class CourseController extends Controller
 {
-    public function index(): View
+    public function __construct(private CourseRecommendationService $recommendations)
+    {
+    }
+
+    public function index(Request $request): View
     {
         $user = Auth::user();
+        $stats = null;
+        $terms = collect();
+        $recommended = collect();
 
         if ($user->isFaculty()) {
-            $courses = $user->coursesTaught()->latest()->get();
+            $allCourses = $user->coursesTaught()->get();
+            $stats = [
+                'total' => $allCourses->count(),
+                'active' => $allCourses->where('status', 'active')->count(),
+                'draft' => $allCourses->where('status', 'draft')->count(),
+                'archived' => $allCourses->where('status', 'archived')->count(),
+            ];
+            $terms = $allCourses->pluck('term')->unique()->sort()->values();
+
+            $query = $user->coursesTaught()
+                ->withCount(['students', 'materials as lessons_count', 'assignments', 'quizzes']);
+
+            if ($search = $request->query('search')) {
+                $query->where(fn ($q) => $q->where('title', 'like', "%{$search}%")->orWhere('code', 'like', "%{$search}%"));
+            }
+            if ($term = $request->query('term')) {
+                $query->where('term', $term);
+            }
+            if ($status = $request->query('status')) {
+                $query->where('status', $status);
+            }
+
+            $courses = $query->latest()->get();
         } elseif ($user->isStudent()) {
             $courses = $user->coursesEnrolled()->latest()->get();
+            $recommended = $this->recommendations->recommend($user);
         } else {
             $courses = Course::with('faculty')->latest()->get();
         }
 
-        return view('courses.index', ['courses' => $courses]);
+        return view('courses.index', [
+            'courses' => $courses,
+            'stats' => $stats,
+            'terms' => $terms,
+            'recommended' => $recommended,
+        ]);
     }
 
     public function create(): View
@@ -50,9 +88,24 @@ class CourseController extends Controller
     {
         $this->authorizeView($course);
 
-        $course->load(['faculty', 'students', 'materials.uploader', 'announcements.poster', 'assignments', 'quizzes']);
+        $course->load([
+            'faculty',
+            'students',
+            'modules',
+            'materials.uploader',
+            'announcements.poster',
+            'assignments.submissions',
+            'quizzes.attempts',
+        ]);
 
-        return view('courses.show', ['course' => $course]);
+        $toGradeCount = 0;
+
+        if ($course->isManageableBy(Auth::user())) {
+            $toGradeCount = $course->assignments->sum(fn ($a) => $a->submissions->whereNull('score')->count())
+                + $course->quizzes->sum(fn ($q) => $q->attempts->where('needs_manual_grading', true)->count());
+        }
+
+        return view('courses.show', ['course' => $course, 'toGradeCount' => $toGradeCount]);
     }
 
     public function edit(Course $course): View
@@ -96,6 +149,46 @@ class CourseController extends Controller
         $course->regenerateJoinCode();
 
         return redirect()->route('courses.show', $course)->with('status', 'New join code generated: '.$course->join_code);
+    }
+
+    public function uploadSyllabus(Request $request, Course $course): RedirectResponse
+    {
+        $this->authorizeManage($course);
+
+        $data = $request->validate([
+            'syllabus' => ['required', 'file', 'mimes:pdf', 'max:20480'],
+        ]);
+
+        if ($course->syllabus_path) {
+            Storage::disk('local')->delete($course->syllabus_path);
+        }
+
+        $path = $data['syllabus']->store("course-syllabi/{$course->id}", 'local');
+
+        $course->update(['syllabus_path' => $path]);
+
+        return back()->with('status', 'Syllabus uploaded.');
+    }
+
+    public function downloadSyllabus(Course $course): StreamedResponse
+    {
+        $this->authorizeView($course);
+
+        abort_unless($course->syllabus_path, 404);
+
+        return Storage::disk('local')->response($course->syllabus_path, $course->code.' Syllabus.pdf');
+    }
+
+    public function destroySyllabus(Course $course): RedirectResponse
+    {
+        $this->authorizeManage($course);
+
+        if ($course->syllabus_path) {
+            Storage::disk('local')->delete($course->syllabus_path);
+            $course->update(['syllabus_path' => null]);
+        }
+
+        return back()->with('status', 'Syllabus removed.');
     }
 
     /**

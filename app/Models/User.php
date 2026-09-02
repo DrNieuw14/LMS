@@ -24,6 +24,7 @@ class User extends Authenticatable
     protected $fillable = [
         'name',
         'email',
+        'username',
         'password',
         'role_id',
         'student_number',
@@ -85,6 +86,13 @@ class User extends Authenticatable
             ->using(Enrollment::class)
             ->withPivot(['status', 'enrolled_at'])
             ->wherePivot('status', 'enrolled');
+    }
+
+    public function conversations(): BelongsToMany
+    {
+        return $this->belongsToMany(Conversation::class, 'conversation_participants')
+            ->withPivot(['is_starred', 'is_archived', 'last_read_at'])
+            ->withTimestamps();
     }
 
     public function hasRole(string ...$roles): bool

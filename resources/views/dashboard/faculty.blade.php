@@ -1,73 +1,279 @@
 <x-app-layout>
-    <x-slot name="header">
-        <h2 class="font-semibold text-xl text-gray-800 leading-tight">
-            Faculty Dashboard
-        </h2>
-    </x-slot>
+
+    @php
+        $hour = now()->hour;
+        $greeting = $hour < 12 ? 'Good morning' : ($hour < 18 ? 'Good afternoon' : 'Good evening');
+        $firstName = explode(' ', auth()->user()->name)[0];
+
+        $totalStudents = $courses->sum('students_count');
+        $pendingTotal = $ungradedSubmissions->count() + $pendingQuizAttempts->count();
+
+        $pendingItems = $ungradedSubmissions
+            ->map(fn ($s) => (object) [
+                'type' => 'Assignment',
+                'badge' => 'bg-blue-100 text-blue-700',
+                'time' => $s->submitted_at,
+                'student' => $s->student->name,
+                'title' => $s->assignment->title,
+                'code' => $s->assignment->course->code,
+                'due' => $s->assignment->due_at,
+                'url' => route('assignments.show', [$s->assignment->course, $s->assignment]),
+            ])
+            ->concat($pendingQuizAttempts->map(fn ($a) => (object) [
+                'type' => 'Quiz',
+                'badge' => 'bg-purple-100 text-purple-700',
+                'time' => $a->submitted_at ?? $a->created_at,
+                'student' => $a->student->name,
+                'title' => $a->quiz->title,
+                'code' => $a->quiz->course->code,
+                'due' => null,
+                'url' => route('quizzes.show', [$a->quiz->course, $a->quiz]),
+            ]))
+            ->sortByDesc('time')
+            ->values();
+    @endphp
 
     <div class="space-y-6">
 
-        <div class="bg-white rounded-xl shadow-lg p-6 lg:p-8">
-            <div class="flex items-center justify-between mb-4">
-                <h3 class="text-lg font-semibold text-gray-800">My Courses</h3>
-                <a href="{{ route('courses.create') }}" class="text-sm text-blue-600 hover:underline">+ New Course</a>
-            </div>
+        <div class="relative overflow-hidden rounded-xl shadow-lg text-white p-6 lg:p-8"
+            style="background: linear-gradient(rgba(20,83,45,.85), rgba(20,83,45,.85)), url('{{ asset('images/cvsucarmona.jpeg') }}') center/cover;">
+            <div class="relative z-10 flex flex-col md:flex-row md:items-start md:justify-between gap-4">
+                <div>
+                    <p class="text-sm text-green-100">{{ $greeting }}, {{ $firstName }}!</p>
+                    <h3 class="text-2xl font-bold mt-1">Welcome back to your Faculty Dashboard</h3>
+                    <p class="text-sm text-green-100 mt-1">{{ now()->format('l, F j, Y') }}</p>
 
-            @if($courses->isEmpty())
-                <p class="text-gray-500 text-sm">You haven't created any courses yet.</p>
-            @else
-                <div class="grid md:grid-cols-2 gap-4">
-                    @foreach($courses as $course)
-                        <a href="{{ route('courses.show', $course) }}" class="border rounded-lg p-4 hover:bg-gray-50">
-                            <p class="font-medium text-gray-800">{{ $course->code }} — {{ $course->title }}</p>
-                            <p class="text-xs text-gray-400">{{ $course->term }} {{ $course->school_year }} · {{ $course->students_count }} students</p>
-                        </a>
-                    @endforeach
+                    <div class="flex flex-wrap gap-x-6 gap-y-1 mt-4 text-sm text-green-50">
+                        <span>{{ $pendingTotal }} {{ Str::plural('submission', $pendingTotal) }} to grade</span>
+                        <span>{{ $announcements->count() }} recent {{ Str::plural('announcement', $announcements->count()) }}</span>
+                    </div>
                 </div>
-            @endif
+                <a href="{{ route('courses.create') }}"
+                    class="inline-flex items-center gap-2 bg-white text-green-700 hover:bg-gray-100 px-4 py-2.5 rounded-lg text-sm font-semibold transition shrink-0 shadow">
+                    + New Course
+                </a>
+            </div>
         </div>
 
-        <div class="bg-white rounded-xl shadow-lg p-6 lg:p-8">
-            <h3 class="text-lg font-semibold text-gray-800 mb-4">
-                Pending Grading ({{ $ungradedSubmissions->count() + $pendingQuizAttempts->count() }})
-            </h3>
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <a href="{{ route('courses.index') }}" class="bg-white rounded-xl shadow-lg p-5 hover:shadow-xl transition">
+                <p class="text-2xl font-bold text-gray-800">{{ $courses->count() }}</p>
+                <p class="text-xs text-gray-500 uppercase tracking-wide">My Courses</p>
+                <p class="text-xs text-blue-600 font-medium mt-2">View all courses &rarr;</p>
+            </a>
+            <a href="{{ route('students.index') }}" class="bg-white rounded-xl shadow-lg p-5 hover:shadow-xl transition">
+                <p class="text-2xl font-bold text-gray-800">{{ $totalStudents }}</p>
+                <p class="text-xs text-gray-500 uppercase tracking-wide">My Students</p>
+                <p class="text-xs text-blue-600 font-medium mt-2">View all students &rarr;</p>
+            </a>
+            <a href="#pending-grading" class="bg-white rounded-xl shadow-lg p-5 hover:shadow-xl transition">
+                <p class="text-2xl font-bold {{ $pendingTotal > 0 ? 'text-orange-600' : 'text-gray-800' }}">{{ $pendingTotal }}</p>
+                <p class="text-xs text-gray-500 uppercase tracking-wide">To Grade</p>
+                <p class="text-xs text-orange-600 font-medium mt-2">View submissions &rarr;</p>
+            </a>
+            <a href="{{ route('calendar.index') }}" class="bg-white rounded-xl shadow-lg p-5 hover:shadow-xl transition">
+                <p class="text-2xl font-bold text-gray-800">{{ $dueThisWeekCount }}</p>
+                <p class="text-xs text-gray-500 uppercase tracking-wide">Due This Week</p>
+                <p class="text-xs text-purple-600 font-medium mt-2">View calendar &rarr;</p>
+            </a>
+        </div>
 
-            @if($ungradedSubmissions->isEmpty() && $pendingQuizAttempts->isEmpty())
-                <p class="text-gray-500 text-sm">Nothing needs grading right now.</p>
-            @else
-                <div class="space-y-2">
-                    @foreach($ungradedSubmissions as $submission)
-                        <a href="{{ route('assignments.show', [$submission->assignment->course, $submission->assignment]) }}"
-                            class="block border rounded-lg p-3 hover:bg-gray-50 text-sm">
-                            <span class="font-medium">{{ $submission->student->name }}</span>
-                            submitted <span class="font-medium">{{ $submission->assignment->title }}</span>
-                            <span class="text-xs text-gray-400">({{ $submission->assignment->course->code }})</span>
-                        </a>
-                    @endforeach
+        <div class="bg-white rounded-xl shadow-lg p-5">
+            <p class="text-xs font-bold text-gray-400 uppercase tracking-wide mb-3">Quick Actions</p>
+            <div class="flex flex-wrap gap-3">
+                <a href="{{ route('courses.create') }}"
+                    class="inline-flex items-center gap-1 text-sm font-medium text-gray-700 border rounded-lg px-3 py-2 hover:bg-gray-50 transition">
+                    + Create Course
+                </a>
+                <a href="{{ route('courses.index') }}"
+                    class="inline-flex items-center gap-1 text-sm font-medium text-gray-700 border rounded-lg px-3 py-2 hover:bg-gray-50 transition">
+                    + Add Lesson
+                </a>
+                <a href="{{ route('courses.index') }}"
+                    class="inline-flex items-center gap-1 text-sm font-medium text-gray-700 border rounded-lg px-3 py-2 hover:bg-gray-50 transition">
+                    + Create Activity
+                </a>
+                <a href="#pending-grading"
+                    class="inline-flex items-center gap-1 text-sm font-medium text-gray-700 border rounded-lg px-3 py-2 hover:bg-gray-50 transition">
+                    Grade Submissions
+                </a>
+                <a href="{{ route('courses.index') }}"
+                    class="inline-flex items-center gap-1 text-sm font-medium text-gray-700 border rounded-lg px-3 py-2 hover:bg-gray-50 transition">
+                    Post Announcement
+                </a>
+                <a href="{{ route('gradebook.index') }}"
+                    class="inline-flex items-center gap-1 text-sm font-medium text-gray-700 border rounded-lg px-3 py-2 hover:bg-gray-50 transition">
+                    View Gradebook
+                </a>
+            </div>
+        </div>
 
-                    @foreach($pendingQuizAttempts as $attempt)
-                        <a href="{{ route('quizzes.show', [$attempt->quiz->course, $attempt->quiz]) }}"
-                            class="block border rounded-lg p-3 hover:bg-gray-50 text-sm">
-                            <span class="font-medium">{{ $attempt->student->name }}</span>
-                            took <span class="font-medium">{{ $attempt->quiz->title }}</span>
-                            <span class="text-xs text-gray-400">({{ $attempt->quiz->course->code }})</span>
-                        </a>
-                    @endforeach
+        <div class="grid lg:grid-cols-3 gap-6">
+
+            <div class="bg-white rounded-xl shadow-lg p-6">
+                <div class="flex items-center justify-between mb-4">
+                    <h3 class="text-lg font-semibold text-gray-800">My Courses</h3>
+                    <a href="{{ route('courses.index') }}" class="text-xs text-blue-600 hover:underline font-medium">View all &rarr;</a>
                 </div>
-            @endif
+
+                @if($courses->isEmpty())
+                    <div class="text-center py-10">
+                        <p class="text-gray-500 text-sm mb-4">You haven't created any courses yet.</p>
+                        <a href="{{ route('courses.create') }}"
+                            class="inline-flex items-center gap-1 bg-gradient-to-r from-green-500 to-blue-500 text-white text-sm font-medium px-4 py-2 rounded-lg shadow hover:opacity-90 transition">
+                            + Create your first course
+                        </a>
+                    </div>
+                @else
+                    <div class="space-y-3">
+                        @foreach($courses as $course)
+                            <div class="border rounded-lg overflow-hidden">
+                                <div class="p-3">
+                                    <span class="text-xs font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded">{{ $course->code }}</span>
+                                    <p class="font-medium text-gray-800 mt-2">{{ $course->title }}</p>
+                                    <p class="text-xs text-gray-400">{{ $course->term }} {{ $course->school_year }}</p>
+                                    <p class="text-xs text-gray-500 mt-2">
+                                        {{ $course->students_count }} {{ Str::plural('student', $course->students_count) }}
+                                        &middot; {{ $course->lessons_count }} {{ Str::plural('lesson', $course->lessons_count) }}
+                                        &middot; {{ $course->assignments_count + $course->quizzes_count }} {{ Str::plural('activity', $course->assignments_count + $course->quizzes_count) }}
+                                    </p>
+                                    <a href="{{ route('courses.show', $course) }}"
+                                        class="inline-block mt-3 text-xs font-semibold bg-green-700 text-white px-3 py-1.5 rounded-lg hover:bg-green-800 transition">
+                                        Open Course &rarr;
+                                    </a>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
+            </div>
+
+            <div class="bg-white rounded-xl shadow-lg p-6">
+                <div class="flex items-center justify-between mb-4">
+                    <h3 class="text-lg font-semibold text-gray-800">Today's Schedule</h3>
+                    <a href="{{ route('calendar.index') }}" class="text-xs text-blue-600 hover:underline font-medium">View calendar &rarr;</a>
+                </div>
+                <div class="text-center py-10">
+                    <p class="text-gray-500 text-sm">Class scheduling isn't set up yet.</p>
+                </div>
+            </div>
+
+            <div id="pending-grading" class="bg-white rounded-xl shadow-lg p-6">
+                <div class="flex items-center justify-between mb-4">
+                    <h3 class="text-lg font-semibold text-gray-800">Pending Grading</h3>
+                    <a href="{{ route('gradebook.index') }}" class="text-xs text-blue-600 hover:underline font-medium">View all &rarr;</a>
+                </div>
+
+                @if($pendingItems->isEmpty())
+                    <div class="text-center py-10">
+                        <p class="text-gray-500 text-sm">Nothing needs grading right now.</p>
+                    </div>
+                @else
+                    <div class="space-y-2">
+                        @foreach($pendingItems->take(6) as $item)
+                            <a href="{{ $item->url }}"
+                                class="flex items-center justify-between gap-2 border rounded-lg p-3 hover:bg-gray-50 hover:shadow-sm transition text-sm">
+                                <span class="min-w-0">
+                                    <span class="font-medium text-gray-800 block truncate">{{ $item->title }}</span>
+                                    <span class="text-xs text-gray-400">{{ $item->code }} &middot; {{ $item->student }}</span>
+                                </span>
+                                <span class="text-xs font-semibold px-2 py-1 rounded-full shrink-0 {{ $item->badge }}">Grade</span>
+                            </a>
+                        @endforeach
+                    </div>
+
+                    <a href="{{ route('gradebook.index') }}"
+                        class="block text-center mt-4 bg-green-700 text-white text-sm font-semibold py-2 rounded-lg hover:bg-green-800 transition">
+                        Grade Now &rarr;
+                    </a>
+                @endif
+            </div>
+
+        </div>
+
+        <div class="grid lg:grid-cols-3 gap-6">
+
+            <div class="bg-white rounded-xl shadow-lg p-6">
+                <div class="flex items-center justify-between mb-4">
+                    <h3 class="text-lg font-semibold text-gray-800">Student Progress</h3>
+                    <a href="{{ route('analytics.index') }}" class="text-xs text-blue-600 hover:underline font-medium">View analytics &rarr;</a>
+                </div>
+                <div class="text-center py-10">
+                    <p class="text-gray-500 text-sm">Progress analytics are coming soon.</p>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-lg p-6">
+                <div class="flex items-center justify-between mb-4">
+                    <h3 class="text-lg font-semibold text-gray-800">Recent Announcements</h3>
+                    <a href="{{ route('announce.index') }}" class="text-xs text-blue-600 hover:underline font-medium">View all &rarr;</a>
+                </div>
+
+                @if($announcements->isEmpty())
+                    <div class="text-center py-10">
+                        <p class="text-gray-500 text-sm">No announcements posted yet.</p>
+                    </div>
+                @else
+                    <div class="space-y-2">
+                        @foreach($announcements as $announcement)
+                            <a href="{{ route('courses.show', $announcement->course) }}"
+                                class="block border rounded-lg p-3 hover:bg-gray-50 hover:shadow-sm transition text-sm">
+                                <span class="font-medium text-gray-800">{{ $announcement->title }}</span>
+                                <span class="block text-xs text-gray-400 mt-0.5">{{ $announcement->course->code }} &middot; {{ $announcement->created_at->diffForHumans() }}</span>
+                            </a>
+                        @endforeach
+                    </div>
+                @endif
+            </div>
+
+            <div class="bg-white rounded-xl shadow-lg p-6">
+                <h3 class="text-lg font-semibold text-gray-800 mb-4">Recent Activity</h3>
+
+                @if($notifications->isEmpty())
+                    <div class="text-center py-10">
+                        <p class="text-gray-500 text-sm">No recent activity.</p>
+                    </div>
+                @else
+                    <div class="space-y-2">
+                        @foreach($notifications->take(6) as $notif)
+                            <div class="border rounded-lg p-3 text-sm {{ $notif->is_read ? '' : 'bg-blue-50/50 border-blue-100' }}">
+                                <span class="font-medium text-gray-800">{{ $notif->title }}</span>
+                                <span class="block text-xs text-gray-500 mt-0.5">{{ $notif->message }}</span>
+                                <span class="block text-xs text-gray-400 mt-0.5">{{ $notif->created_at->diffForHumans() }}</span>
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
+            </div>
+
         </div>
 
         <div class="bg-white rounded-xl shadow-lg p-6 lg:p-8">
             <h3 class="text-lg font-semibold text-gray-800 mb-4">Upcoming Assignment Due Dates</h3>
 
             @if($upcomingAssignments->isEmpty())
-                <p class="text-gray-500 text-sm">No upcoming due dates.</p>
+                <div class="text-center py-10">
+                    <p class="text-gray-500 text-sm">No upcoming due dates.</p>
+                </div>
             @else
                 <div class="space-y-2">
                     @foreach($upcomingAssignments as $assignment)
-                        <a href="{{ route('assignments.show', [$assignment->course, $assignment]) }}" class="flex justify-between border rounded-lg p-3 hover:bg-gray-50 text-sm">
-                            <span>{{ $assignment->title }} <span class="text-xs text-gray-400">({{ $assignment->course->code }})</span></span>
-                            <span class="text-gray-500">{{ $assignment->due_at->format('M d, g:i A') }}</span>
+                        @php
+                            $hoursLeft = now()->diffInHours($assignment->due_at, false);
+                            $urgency = $hoursLeft <= 24 ? 'bg-red-500' : ($hoursLeft <= 72 ? 'bg-amber-500' : 'bg-gray-300');
+                            $urgencyText = $hoursLeft <= 24 ? 'text-red-600' : ($hoursLeft <= 72 ? 'text-amber-600' : 'text-gray-500');
+                        @endphp
+                        <a href="{{ route('assignments.show', [$assignment->course, $assignment]) }}"
+                            class="flex items-center gap-3 border rounded-lg p-3 hover:bg-gray-50 hover:shadow-sm transition text-sm">
+                            <span class="w-2 h-2 rounded-full shrink-0 {{ $urgency }}"></span>
+                            <span class="flex-1 min-w-0">
+                                <span class="font-medium text-gray-800">{{ $assignment->title }}</span>
+                                <span class="text-xs text-gray-400 ml-1">{{ $assignment->course->code }}</span>
+                            </span>
+                            <span class="text-right shrink-0">
+                                <span class="block text-gray-700">{{ $assignment->due_at->format('M d, g:i A') }}</span>
+                                <span class="block text-xs font-medium {{ $urgencyText }}">{{ $assignment->due_at->diffForHumans() }}</span>
+                            </span>
                         </a>
                     @endforeach
                 </div>

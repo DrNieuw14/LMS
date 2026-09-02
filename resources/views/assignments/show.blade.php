@@ -2,11 +2,14 @@
     <x-slot name="header">
         <div class="flex items-center justify-between">
             <div>
-                <h2 class="font-semibold text-xl text-gray-800 leading-tight">
-                    {{ $assignment->title }}
+                <a href="{{ route('courses.show', $course) }}#activities" class="text-sm text-blue-600 hover:text-blue-800 hover:underline">
+                    &larr; {{ $course->code }} &middot; Activities
+                </a>
+                <h2 class="font-semibold text-xl text-gray-800 leading-tight mt-1">
+                    {{ $assignment->typeMeta()['icon'] }} {{ $assignment->title }}
                 </h2>
                 <p class="text-sm text-gray-500">
-                    {{ $course->code }} · Due {{ $assignment->due_at->format('M d, Y g:i A') }} · {{ $assignment->max_score }} pts
+                    {{ $assignment->typeMeta()['label'] }} · {{ $course->code }} · Due {{ $assignment->due_at->format('M d, Y g:i A') }} · {{ $assignment->max_score }} pts
                 </p>
             </div>
 
@@ -78,7 +81,7 @@
                             </div>
                         </div>
 
-                        <form x-show="open" x-cloak method="POST" action="{{ route('submissions.grade', [$course, $assignment, $submission]) }}"
+                        <form :class="open ? '' : 'hidden'" method="POST" action="{{ route('submissions.grade', [$course, $assignment, $submission]) }}"
                             class="mt-3 pt-3 border-t flex items-end gap-3">
                             @csrf
 

@@ -1,3 +1,28 @@
+@import "flatpickr/dist/flatpickr.css";
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+.flatpickr-calendar {
+    font-family: inherit;
+    box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+    border-radius: 0.75rem;
+    border: 1px solid #e5e7eb;
+}
+
+.flatpickr-day.selected,
+.flatpickr-day.selected:hover {
+    background: #15803d;
+    border-color: #15803d;
+}
+
+.flatpickr-day.today {
+    border-color: #15803d;
+}
+
+.flatpickr-time input:hover,
+.flatpickr-time .flatpickr-am-pm:hover,
+.flatpickr-time input:focus,
+.flatpickr-time .flatpickr-am-pm:focus {
+    background: #f0fdf4;
+}

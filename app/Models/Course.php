@@ -56,6 +56,11 @@ class Course extends Model
         return $this->hasMany(CourseMaterial::class)->orderBy('sort_order')->orderBy('created_at');
     }
 
+    public function modules(): HasMany
+    {
+        return $this->hasMany(CourseModule::class)->orderBy('sort_order')->orderBy('created_at');
+    }
+
     public function announcements(): HasMany
     {
         return $this->hasMany(Announcement::class)->orderByDesc('is_pinned')->latest();
@@ -69,6 +74,11 @@ class Course extends Model
     public function quizzes(): HasMany
     {
         return $this->hasMany(Quiz::class)->latest();
+    }
+
+    public function questionBank(): HasMany
+    {
+        return $this->hasMany(QuizQuestion::class)->latest();
     }
 
     public function students(): BelongsToMany

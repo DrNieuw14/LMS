@@ -67,6 +67,14 @@ class SubmissionController extends Controller
             ]);
         }
 
+        Notification::create([
+            'user_id' => $course->faculty_id,
+            'type' => 'submission_received',
+            'title' => $existing ? 'Assignment resubmitted' : 'New submission received',
+            'message' => "{$user->name} ".($existing ? 're' : '')."submitted \"{$assignment->title}\" in {$course->code}.",
+            'url' => route('assignments.show', [$course, $assignment]),
+        ]);
+
         return back()->with('status', 'Submission saved.');
     }
 

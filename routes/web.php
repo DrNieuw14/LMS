@@ -1,22 +1,29 @@
 <?php
 
+use App\Http\Controllers\ActivityController;
 use App\Http\Controllers\AnnouncementController;
 use App\Http\Controllers\AssignmentController;
+use App\Http\Controllers\CalendarController;
 use App\Http\Controllers\CourseController;
 use App\Http\Controllers\CourseJoinController;
+use App\Http\Controllers\CourseModuleController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EnrollmentController;
+use App\Http\Controllers\GradebookController;
 use App\Http\Controllers\MaterialController;
+use App\Http\Controllers\MessageController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\QuestionBankController;
 use App\Http\Controllers\QuizAttemptController;
 use App\Http\Controllers\QuizController;
 use App\Http\Controllers\ReportController;
+use App\Http\Controllers\StudentController;
 use App\Http\Controllers\SubmissionController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
-    return auth()->check() ? redirect()->route('dashboard') : redirect()->route('login');
+    return auth()->check() ? redirect()->route('dashboard') : view('welcome');
 });
 
 Route::middleware(['auth', 'verified'])->group(function () {
@@ -35,6 +42,35 @@ Route::middleware('auth')->group(function () {
 Route::middleware(['auth', 'verified', 'role:faculty'])->group(function () {
     Route::get('/courses/create', [CourseController::class, 'create'])->name('courses.create');
     Route::post('/courses', [CourseController::class, 'store'])->name('courses.store');
+
+    Route::get('/activities', [ActivityController::class, 'index'])->name('activities.index');
+    Route::get('/students', [StudentController::class, 'index'])->name('students.index');
+    Route::get('/announce', [AnnouncementController::class, 'index'])->name('announce.index');
+    Route::get('/analytics', fn () => view('faculty.placeholder', ['title' => 'Analytics']))->name('analytics.index');
+
+    Route::get('/calendar/events/create', [CalendarController::class, 'create'])->name('calendar.events.create');
+    Route::post('/calendar/events', [CalendarController::class, 'store'])->name('calendar.events.store');
+    Route::get('/calendar/events/{event}/edit', [CalendarController::class, 'edit'])->name('calendar.events.edit');
+    Route::put('/calendar/events/{event}', [CalendarController::class, 'update'])->name('calendar.events.update');
+    Route::delete('/calendar/events/{event}', [CalendarController::class, 'destroy'])->name('calendar.events.destroy');
+});
+
+// Faculty or Student: messaging. Faculty may message students enrolled in
+// their own courses; students may message faculty teaching a course they're
+// enrolled in. Controller-level MessagingService::canMessage() enforces this
+// per-pair — this middleware only narrows it to the two roles that can
+// message at all. "create" is registered before the "{conversation}"
+// wildcard show route for the same reason noted below on assignments/create.
+Route::middleware(['auth', 'verified', 'role:faculty,student'])->group(function () {
+    Route::get('/messages', [MessageController::class, 'index'])->name('messages.index');
+    Route::get('/messages/create', [MessageController::class, 'create'])->name('messages.create');
+    Route::post('/messages', [MessageController::class, 'store'])->name('messages.store');
+    Route::get('/messages/{conversation}', [MessageController::class, 'show'])->name('messages.show');
+    Route::post('/messages/{conversation}/reply', [MessageController::class, 'reply'])->name('messages.reply');
+    Route::post('/messages/{conversation}/star', [MessageController::class, 'toggleStar'])->name('messages.star');
+    Route::post('/messages/{conversation}/archive', [MessageController::class, 'toggleArchive'])->name('messages.archive');
+
+    Route::get('/calendar', [CalendarController::class, 'index'])->name('calendar.index');
 });
 
 // Student-only routes: my-courses, submissions, quiz-taking, own grades.
@@ -59,7 +95,12 @@ Route::middleware(['auth', 'verified', 'role:admin'])->group(function () {
 // codebase family — see the GenServis "literal before wildcard" convention).
 Route::middleware(['auth', 'verified', 'role:faculty,admin'])->group(function () {
     Route::post('/courses/{course}/materials', [MaterialController::class, 'store'])->name('materials.store');
+    Route::put('/courses/{course}/materials/{material}', [MaterialController::class, 'update'])->name('materials.update');
     Route::delete('/courses/{course}/materials/{material}', [MaterialController::class, 'destroy'])->name('materials.destroy');
+
+    Route::post('/courses/{course}/modules', [CourseModuleController::class, 'store'])->name('modules.store');
+    Route::put('/courses/{course}/modules/{module}', [CourseModuleController::class, 'update'])->name('modules.update');
+    Route::delete('/courses/{course}/modules/{module}', [CourseModuleController::class, 'destroy'])->name('modules.destroy');
 
     Route::post('/courses/{course}/announcements', [AnnouncementController::class, 'store'])->name('announcements.store');
     Route::delete('/courses/{course}/announcements/{announcement}', [AnnouncementController::class, 'destroy'])->name('announcements.destroy');
@@ -69,6 +110,13 @@ Route::middleware(['auth', 'verified', 'role:faculty,admin'])->group(function ()
     Route::delete('/courses/{course}/assignments/{assignment}', [AssignmentController::class, 'destroy'])->name('assignments.destroy');
     Route::post('/courses/{course}/assignments/{assignment}/submissions/{submission}/grade', [SubmissionController::class, 'grade'])->name('submissions.grade');
 
+    Route::get('/courses/{course}/question-bank', [QuestionBankController::class, 'index'])->name('question-bank.index');
+    Route::get('/courses/{course}/question-bank/create', [QuestionBankController::class, 'create'])->name('question-bank.create');
+    Route::post('/courses/{course}/question-bank', [QuestionBankController::class, 'store'])->name('question-bank.store');
+    Route::get('/courses/{course}/question-bank/{question}/edit', [QuestionBankController::class, 'edit'])->name('question-bank.edit');
+    Route::put('/courses/{course}/question-bank/{question}', [QuestionBankController::class, 'update'])->name('question-bank.update');
+    Route::delete('/courses/{course}/question-bank/{question}', [QuestionBankController::class, 'destroy'])->name('question-bank.destroy');
+
     Route::get('/courses/{course}/quizzes/create', [QuizController::class, 'create'])->name('quizzes.create');
     Route::post('/courses/{course}/quizzes', [QuizController::class, 'store'])->name('quizzes.store');
     Route::get('/courses/{course}/quizzes/{quiz}', [QuizController::class, 'show'])->name('quizzes.show');
@@ -76,6 +124,9 @@ Route::middleware(['auth', 'verified', 'role:faculty,admin'])->group(function ()
     Route::post('/courses/{course}/quizzes/{quiz}/attempts/{attempt}/grade', [QuizAttemptController::class, 'grade'])->name('quiz-attempts.grade');
 
     Route::post('/courses/{course}/regenerate-join-code', [CourseController::class, 'regenerateJoinCode'])->name('courses.regenerate-join-code');
+
+    Route::post('/courses/{course}/syllabus', [CourseController::class, 'uploadSyllabus'])->name('courses.syllabus.store');
+    Route::delete('/courses/{course}/syllabus', [CourseController::class, 'destroySyllabus'])->name('courses.syllabus.destroy');
 });
 
 // Student-only: taking a quiz, joining a course by code.
@@ -91,6 +142,8 @@ Route::middleware(['auth', 'verified', 'role:student'])->group(function () {
 // Per-record authorization (ownership/enrollment checks) happens inside the
 // controller — this middleware only narrows it to the three known roles.
 Route::middleware(['auth', 'verified', 'role:faculty,student,admin'])->group(function () {
+    Route::get('/gradebook', [GradebookController::class, 'index'])->name('gradebook.index');
+
     Route::get('/courses', [CourseController::class, 'index'])->name('courses.index');
     Route::get('/courses/{course}', [CourseController::class, 'show'])->name('courses.show');
     Route::get('/courses/{course}/edit', [CourseController::class, 'edit'])->name('courses.edit');
@@ -98,6 +151,8 @@ Route::middleware(['auth', 'verified', 'role:faculty,student,admin'])->group(fun
     Route::delete('/courses/{course}', [CourseController::class, 'destroy'])->name('courses.destroy');
 
     Route::get('/courses/{course}/materials/{material}/download', [MaterialController::class, 'download'])->name('materials.download');
+
+    Route::get('/courses/{course}/syllabus', [CourseController::class, 'downloadSyllabus'])->name('courses.syllabus.download');
 
     Route::get('/courses/{course}/assignments/{assignment}', [AssignmentController::class, 'show'])->name('assignments.show');
     Route::get('/courses/{course}/assignments/{assignment}/submissions/{submission}/download', [SubmissionController::class, 'download'])->name('submissions.download');

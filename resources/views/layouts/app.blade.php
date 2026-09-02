@@ -35,11 +35,14 @@
             <div class="p-4 border-b flex items-center justify-between space-x-2">
                 <a href="{{ route('dashboard') }}" class="flex items-center space-x-2">
                     <img src="{{ asset('images/logo.png') }}" class="h-10 w-auto">
-                    <span class="font-bold text-lg">CvSU LMS</span>
+                    <span class="leading-tight">
+                        <span class="block font-bold text-lg">CvSU LMS</span>
+                        <span class="block text-[11px] text-gray-500">Cavite State University<br>– Carmona Campus</span>
+                    </span>
                 </a>
 
                 <button onclick="toggleSidebar()" title="Hide sidebar"
-                    class="flex items-center justify-center w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 hover:text-gray-900 text-lg font-bold leading-none transition">
+                    class="flex items-center justify-center w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 hover:text-gray-900 text-lg font-bold leading-none transition shrink-0">
                     «
                 </button>
             </div>
@@ -55,7 +58,7 @@
                 @if(auth()->user()->isFaculty())
 
                     <div class="text-xs font-bold text-gray-400 uppercase px-3 mt-4 mb-2">
-                        My Teaching
+                        Teaching
                     </div>
 
                     @if(Route::has('courses.index'))
@@ -65,6 +68,60 @@
                         📚 My Courses
                     </a>
                     @endif
+
+                    <a href="{{ route('activities.index') }}"
+                        class="block px-3 py-2 rounded
+                        {{ request()->routeIs('activities.*') ? 'bg-gradient-to-r from-green-500 to-blue-500 text-white shadow-lg' : 'hover:bg-green-100' }}">
+                        📝 Assessments &amp; Activities
+                    </a>
+
+                    <a href="{{ route('gradebook.index') }}"
+                        class="block px-3 py-2 rounded
+                        {{ request()->routeIs('gradebook.*') ? 'bg-gradient-to-r from-green-500 to-blue-500 text-white shadow-lg' : 'hover:bg-green-100' }}">
+                        📗 Gradebook
+                    </a>
+
+                    <a href="{{ route('students.index') }}"
+                        class="block px-3 py-2 rounded
+                        {{ request()->routeIs('students.*') ? 'bg-gradient-to-r from-green-500 to-blue-500 text-white shadow-lg' : 'hover:bg-green-100' }}">
+                        🎓 Students
+                    </a>
+
+                    <div class="text-xs font-bold text-gray-400 uppercase px-3 mt-4 mb-2">
+                        Communication
+                    </div>
+
+                    <a href="{{ route('announce.index') }}"
+                        class="block px-3 py-2 rounded
+                        {{ request()->routeIs('announce.*') ? 'bg-gradient-to-r from-green-500 to-blue-500 text-white shadow-lg' : 'hover:bg-green-100' }}">
+                        📢 Announcements
+                    </a>
+
+                    <a href="{{ route('messages.index') }}"
+                        class="block px-3 py-2 rounded
+                        {{ request()->routeIs('messages.*') ? 'bg-gradient-to-r from-green-500 to-blue-500 text-white shadow-lg' : 'hover:bg-green-100' }}">
+                        💬 Messages
+                    </a>
+
+                    <div class="text-xs font-bold text-gray-400 uppercase px-3 mt-4 mb-2">
+                        Planning
+                    </div>
+
+                    <a href="{{ route('calendar.index') }}"
+                        class="block px-3 py-2 rounded
+                        {{ request()->routeIs('calendar.*') ? 'bg-gradient-to-r from-green-500 to-blue-500 text-white shadow-lg' : 'hover:bg-green-100' }}">
+                        🗓️ Calendar
+                    </a>
+
+                    <div class="text-xs font-bold text-gray-400 uppercase px-3 mt-4 mb-2">
+                        Reports
+                    </div>
+
+                    <a href="{{ route('analytics.index') }}"
+                        class="block px-3 py-2 rounded
+                        {{ request()->routeIs('analytics.*') ? 'bg-gradient-to-r from-green-500 to-blue-500 text-white shadow-lg' : 'hover:bg-green-100' }}">
+                        📊 Learning Analytics
+                    </a>
 
                 @endif
 
@@ -90,6 +147,24 @@
                     </a>
                     @endif
 
+                    <a href="{{ route('gradebook.index') }}"
+                        class="block px-3 py-2 rounded
+                        {{ request()->routeIs('gradebook.*') ? 'bg-gradient-to-r from-green-500 to-blue-500 text-white shadow-lg' : 'hover:bg-green-100' }}">
+                        📗 My Grades
+                    </a>
+
+                    <a href="{{ route('messages.index') }}"
+                        class="block px-3 py-2 rounded
+                        {{ request()->routeIs('messages.*') ? 'bg-gradient-to-r from-green-500 to-blue-500 text-white shadow-lg' : 'hover:bg-green-100' }}">
+                        💬 Messages
+                    </a>
+
+                    <a href="{{ route('calendar.index') }}"
+                        class="block px-3 py-2 rounded
+                        {{ request()->routeIs('calendar.*') ? 'bg-gradient-to-r from-green-500 to-blue-500 text-white shadow-lg' : 'hover:bg-green-100' }}">
+                        🗓️ Calendar
+                    </a>
+
                 @endif
 
                 @if(auth()->user()->isAdmin())
@@ -114,6 +189,12 @@
                     </a>
                     @endif
 
+                    <a href="{{ route('gradebook.index') }}"
+                        class="block px-3 py-2 rounded
+                        {{ request()->routeIs('gradebook.*') ? 'bg-gradient-to-r from-green-500 to-blue-500 text-white shadow-lg' : 'hover:bg-green-100' }}">
+                        📗 Gradebook
+                    </a>
+
                     @if(Route::has('reports.index'))
                     <a href="{{ route('reports.index') }}"
                         class="block px-3 py-2 rounded
@@ -124,7 +205,26 @@
 
                 @endif
 
+                <div class="text-xs font-bold text-gray-400 uppercase px-3 mt-4 mb-2">
+                    Account
+                </div>
+
+                <a href="{{ route('profile.edit') }}"
+                    class="block px-3 py-2 rounded
+                    {{ request()->routeIs('profile.*') ? 'bg-gradient-to-r from-green-500 to-blue-500 text-white shadow-lg' : 'hover:bg-green-100' }}">
+                    ⚙️ Settings
+                </a>
+
             </nav>
+
+            <div class="p-4 border-t flex items-center gap-2">
+                <img src="{{ asset('images/logo.png') }}" class="h-8 w-auto shrink-0">
+                <div class="leading-tight">
+                    <span class="block text-xs font-semibold text-gray-700">Cavite State University</span>
+                    <span class="block text-xs text-gray-500">Carmona Campus</span>
+                    <span class="block text-[11px] text-green-700 font-medium">Learn &bull; Engage &bull; Grow</span>
+                </div>
+            </div>
 
         </aside>
 
@@ -223,7 +323,9 @@
             <!-- HEADER -->
             @isset($header)
                 <div class="p-6 pb-0">
-                    {{ $header }}
+                    <div class="bg-white rounded-xl shadow px-6 py-4">
+                        {{ $header }}
+                    </div>
                 </div>
             @endisset
 

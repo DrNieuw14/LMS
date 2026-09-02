@@ -14,12 +14,12 @@
 
     <style>
         body {
-            background: url('{{ asset('images/bg.jpg') }}') no-repeat center center;
+            background: url('{{ asset('images/cvsucarmona.jpeg') }}') no-repeat center center;
             background-size: cover;
         }
 
         .overlay {
-            background: rgba(15, 118, 110, 0.75);
+            background: rgba(20, 83, 45, 0.75);
         }
     </style>
 </head>
@@ -33,7 +33,10 @@
         <!-- LEFT: BRANDING -->
         <div class="bg-green-700 text-white p-10 flex flex-col justify-center items-center text-center">
 
-            <img src="{{ asset('images/logo.png') }}" class="h-24 w-auto object-contain mb-6">
+            <div class="flex items-center justify-center gap-4 mb-6">
+                <img src="{{ asset('images/logo.png') }}" alt="Cavite State University Seal" class="h-24 w-auto object-contain">
+                <img src="{{ asset('images/clms-logo.png') }}" alt="CLMS Logo" class="h-24 w-auto object-contain">
+            </div>
 
             <h2 class="text-2xl font-bold">
                 Cavite State University
@@ -44,14 +47,14 @@
             </p>
 
             <p class="text-sm text-green-100">
-                Learning Management System
+                Campus-Based Learning Management System (CLMS)
             </p>
 
             <div class="mt-10 border-t border-green-500 w-20"></div>
 
-            <p class="mt-10 italic text-green-50 font-medium">
-                "ASCEND with Truth, Integrity,<br>
-                Excellence, and Service."
+            <p class="mt-10 text-sm leading-7 text-green-100">
+                A campus-based platform for course delivery, assignments, quizzes, and grading —
+                built to keep faculty and students connected to their coursework in one place.
             </p>
 
         </div>

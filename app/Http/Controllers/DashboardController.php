@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Announcement;
 use App\Models\Assignment;
 use App\Models\AssignmentSubmission;
 use App\Models\Course;
@@ -35,7 +36,10 @@ class DashboardController extends Controller
 
     private function facultyDashboard(User $user): View
     {
-        $courses = $user->coursesTaught()->withCount('students')->latest()->get();
+        $courses = $user->coursesTaught()
+            ->withCount(['students', 'materials as lessons_count', 'assignments', 'quizzes'])
+            ->latest()
+            ->get();
         $courseIds = $courses->pluck('id');
 
         $ungradedSubmissions = AssignmentSubmission::whereNull('score')
@@ -58,11 +62,23 @@ class DashboardController extends Controller
             ->limit(5)
             ->get();
 
+        $announcements = Announcement::whereIn('course_id', $courseIds)
+            ->with('course')
+            ->latest()
+            ->limit(5)
+            ->get();
+
+        $dueThisWeekCount = Assignment::whereIn('course_id', $courseIds)
+            ->whereBetween('due_at', [now(), now()->addDays(7)])
+            ->count();
+
         return view('dashboard.faculty', [
             'courses' => $courses,
             'ungradedSubmissions' => $ungradedSubmissions,
             'pendingQuizAttempts' => $pendingQuizAttempts,
             'upcomingAssignments' => $upcomingAssignments,
+            'announcements' => $announcements,
+            'dueThisWeekCount' => $dueThisWeekCount,
         ]);
     }
 
@@ -73,6 +89,7 @@ class DashboardController extends Controller
 
         $upcomingAssignments = Assignment::whereIn('course_id', $courseIds)
             ->where('due_at', '>=', now())
+            ->where(fn ($q) => $q->whereNull('available_from')->orWhere('available_from', '<=', now()))
             ->whereDoesntHave('submissions', fn ($q) => $q->where('student_id', $user->id))
             ->with('course')
             ->orderBy('due_at')

@@ -1,7 +1,7 @@
 <x-app-layout>
     <x-slot name="header">
         <h2 class="font-semibold text-xl text-gray-800 leading-tight">
-            {{ $quiz->title }} — Result
+            {{ $quiz->typeMeta()['icon'] }} {{ $quiz->title }} — Result
         </h2>
         <p class="text-sm text-gray-500">
             {{ $course->code }} · Attempt {{ $attempt->attempt_number }} · {{ $attempt->student->name }}
@@ -30,14 +30,48 @@
 
         <div class="space-y-3">
             @foreach($attempt->answers as $answer)
+                @php($question = $answer->question)
                 <div class="border rounded-lg p-4">
-                    <p class="font-medium text-gray-800">{{ $answer->question->question_text }}</p>
+                    <p class="font-medium text-gray-800">{{ $question->question_text }}</p>
 
-                    @if($answer->question->isObjective())
+                    @if($question->isSingleSelect())
                         <p class="text-sm mt-1 {{ $answer->is_correct ? 'text-green-700' : 'text-red-600' }}">
                             Your answer: {{ $answer->selectedOption->option_text ?? '(no answer)' }}
                             {{ $answer->is_correct ? '✓' : '✗' }}
                         </p>
+                    @elseif($question->isMultiSelect())
+                        <ul class="text-sm mt-1 space-y-0.5">
+                            @foreach($question->options as $option)
+                                @php($selection = $answer->selections->firstWhere('quiz_question_option_id', $option->id))
+                                <li class="{{ $option->is_correct ? 'text-green-700' : ($selection ? 'text-red-600' : 'text-gray-400') }}">
+                                    {{ $selection ? '☑' : '☐' }} {{ $option->option_text }}
+                                    @if($option->is_correct) <span class="text-xs">(correct)</span> @endif
+                                </li>
+                            @endforeach
+                        </ul>
+                        <p class="text-xs mt-1 {{ $answer->is_correct ? 'text-green-700' : 'text-red-600' }}">
+                            {{ $answer->is_correct ? 'All correct ✓' : 'Not fully correct ✗' }}
+                        </p>
+                    @elseif($question->isMatching())
+                        <ul class="text-sm mt-1 space-y-0.5">
+                            @foreach($question->options as $option)
+                                @php($selection = $answer->selections->firstWhere('quiz_question_option_id', $option->id))
+                                <li class="{{ $selection?->is_correct ? 'text-green-700' : 'text-red-600' }}">
+                                    {{ $option->option_text }} → {{ $selection->response_text ?: '(no answer)' }}
+                                    {{ $selection?->is_correct ? '✓' : '✗ (correct: '.$option->match_text.')' }}
+                                </li>
+                            @endforeach
+                        </ul>
+                    @elseif($question->isNumerical() || $question->isFillBlank())
+                        <p class="text-sm mt-1 {{ $answer->is_correct ? 'text-green-700' : 'text-red-600' }}">
+                            Your answer: {{ $answer->answer_text ?: '(no answer)' }}
+                            {{ $answer->is_correct ? '✓' : '✗' }}
+                        </p>
+                        @if(! $answer->is_correct && $question->isNumerical())
+                            <p class="text-xs text-gray-400">Correct answer: {{ $question->correct_answer }}</p>
+                        @elseif(! $answer->is_correct && $question->isFillBlank())
+                            <p class="text-xs text-gray-400">Accepted: {{ implode(', ', $question->accepted_answers ?? []) }}</p>
+                        @endif
                     @else
                         <p class="text-sm text-gray-600 mt-1 whitespace-pre-line">{{ $answer->answer_text ?: '(no answer)' }}</p>
                     @endif
@@ -46,7 +80,7 @@
                         @if(is_null($answer->points_awarded))
                             Pending review
                         @else
-                            {{ $answer->points_awarded }} / {{ $answer->question->points }} pts
+                            {{ $answer->points_awarded }} / {{ $quiz->pointsFor($question) }} pts
                         @endif
                     </p>
                 </div>
