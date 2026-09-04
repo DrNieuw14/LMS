@@ -70,14 +70,54 @@
             <x-input-error :messages="$errors->get('password_confirmation')" class="mt-2" />
         </div>
 
-        <div class="flex items-center justify-end mt-4">
-            <a class="underline text-sm text-gray-600 hover:text-gray-900 rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500" href="{{ route('login') }}">
-                {{ __('Already registered?') }}
-            </a>
+        <!-- CAPTCHA -->
+        <div class="mt-6">
+            <div class="g-recaptcha" data-sitekey="{{ config('services.recaptcha.site_key') }}" data-callback="onRecaptchaVerified"></div>
+            <x-input-error :messages="$errors->get('g-recaptcha-response')" class="mt-2" />
+        </div>
 
-            <x-primary-button class="ms-4">
-                {{ __('Register') }}
-            </x-primary-button>
+        <!-- VEHICLE CHALLENGE: 2nd step, revealed once the checkbox above is checked -->
+        <div x-data="{ unlocked: false, selected: [] }" @recaptcha-verified.window="unlocked = true">
+            <div class="mt-4 border rounded-lg p-4 bg-gray-50" x-show="unlocked" x-cloak x-transition>
+                <p class="text-sm font-medium text-gray-700 mb-3">
+                    One more check — select all squares with a
+                    <span class="font-semibold capitalize">{{ $challenge['target'] }}</span>
+                </p>
+
+                <div class="grid grid-cols-3 gap-2">
+                    @foreach($challenge['tiles'] as $i => $type)
+                        <button type="button"
+                            @click="selected.includes({{ $i }}) ? selected = selected.filter(x => x !== {{ $i }}) : selected.push({{ $i }})"
+                            class="aspect-square rounded-lg border-2 bg-white p-2 transition"
+                            :class="selected.includes({{ $i }}) ? 'border-indigo-600 ring-2 ring-indigo-300' : 'border-gray-200 hover:border-gray-300'">
+                            <x-vehicle-icon :type="$type" />
+                        </button>
+                    @endforeach
+                </div>
+
+                <template x-for="i in selected" :key="i">
+                    <input type="hidden" name="vehicle_selection[]" :value="i">
+                </template>
+
+                <x-input-error :messages="$errors->get('vehicle_selection')" class="mt-2" />
+            </div>
+
+            <div class="flex items-center justify-end mt-4">
+                <a class="underline text-sm text-gray-600 hover:text-gray-900 rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500" href="{{ route('login') }}">
+                    {{ __('Already registered?') }}
+                </a>
+
+                <x-primary-button class="ms-4" x-bind:disabled="!unlocked || selected.length === 0" x-bind:class="(!unlocked || selected.length === 0) ? 'opacity-50 cursor-not-allowed' : ''">
+                    {{ __('Register') }}
+                </x-primary-button>
+            </div>
         </div>
     </form>
+
+    <script>
+        function onRecaptchaVerified() {
+            window.dispatchEvent(new CustomEvent('recaptcha-verified'));
+        }
+    </script>
+    <script src="https://www.google.com/recaptcha/api.js" async defer></script>
 </x-guest-layout>

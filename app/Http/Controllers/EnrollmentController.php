@@ -8,6 +8,7 @@ use App\Models\Role;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 
 class EnrollmentController extends Controller
@@ -37,6 +38,9 @@ class EnrollmentController extends Controller
             'course_id' => ['required', 'exists:courses,id'],
             'student_number' => ['required', 'string'],
         ]);
+
+        $course = Course::findOrFail($data['course_id']);
+        abort_unless($course->isManageableBy(Auth::user()), 403);
 
         $studentRoleId = Role::where('name', 'Student')->value('id');
 
@@ -68,10 +72,37 @@ class EnrollmentController extends Controller
 
     public function destroy(Enrollment $enrollment): RedirectResponse
     {
+        abort_unless($enrollment->course->isManageableBy(Auth::user()), 403);
+
         $courseId = $enrollment->course_id;
 
         $enrollment->update(['status' => 'dropped']);
 
         return back()->with('status', 'Student removed from course.')->withInput(['course_id' => $courseId]);
+    }
+
+    /**
+     * "Remove Selected" on the roster manager — same drop as destroy(), just
+     * batched. Silently skips ids that aren't actually enrolled in the given
+     * course (already dropped, or don't belong to it) rather than erroring,
+     * since a stale/tampered checkbox selection shouldn't block the rest.
+     */
+    public function bulkDestroy(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'course_id' => ['required', 'exists:courses,id'],
+            'student_ids' => ['required', 'array'],
+            'student_ids.*' => ['integer'],
+        ]);
+
+        $course = Course::findOrFail($data['course_id']);
+        abort_unless($course->isManageableBy(Auth::user()), 403);
+
+        $count = Enrollment::where('course_id', $course->id)
+            ->where('status', 'enrolled')
+            ->whereIn('student_id', $data['student_ids'])
+            ->update(['status' => 'dropped']);
+
+        return back()->with('status', "{$count} student(s) removed from course.");
     }
 }

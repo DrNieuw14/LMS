@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\ActivityController;
+use App\Http\Controllers\AnalyticsController;
 use App\Http\Controllers\AnnouncementController;
 use App\Http\Controllers\AssignmentController;
 use App\Http\Controllers\CalendarController;
@@ -8,6 +9,7 @@ use App\Http\Controllers\CourseController;
 use App\Http\Controllers\CourseJoinController;
 use App\Http\Controllers\CourseModuleController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DiscussionController;
 use App\Http\Controllers\EnrollmentController;
 use App\Http\Controllers\GradebookController;
 use App\Http\Controllers\MaterialController;
@@ -20,6 +22,7 @@ use App\Http\Controllers\QuizController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\StudentController;
 use App\Http\Controllers\SubmissionController;
+use App\Http\Controllers\SurveyController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -34,6 +37,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+    Route::post('/profile/photo', [ProfileController::class, 'uploadPhoto'])->name('profile.upload-photo');
 
     Route::post('/notifications/{notification}/read', [NotificationController::class, 'markRead'])->name('notifications.read');
 });
@@ -43,10 +47,9 @@ Route::middleware(['auth', 'verified', 'role:faculty'])->group(function () {
     Route::get('/courses/create', [CourseController::class, 'create'])->name('courses.create');
     Route::post('/courses', [CourseController::class, 'store'])->name('courses.store');
 
-    Route::get('/activities', [ActivityController::class, 'index'])->name('activities.index');
     Route::get('/students', [StudentController::class, 'index'])->name('students.index');
     Route::get('/announce', [AnnouncementController::class, 'index'])->name('announce.index');
-    Route::get('/analytics', fn () => view('faculty.placeholder', ['title' => 'Analytics']))->name('analytics.index');
+    Route::get('/analytics', [AnalyticsController::class, 'index'])->name('analytics.index');
 
     Route::get('/calendar/events/create', [CalendarController::class, 'create'])->name('calendar.events.create');
     Route::post('/calendar/events', [CalendarController::class, 'store'])->name('calendar.events.store');
@@ -62,6 +65,8 @@ Route::middleware(['auth', 'verified', 'role:faculty'])->group(function () {
 // message at all. "create" is registered before the "{conversation}"
 // wildcard show route for the same reason noted below on assignments/create.
 Route::middleware(['auth', 'verified', 'role:faculty,student'])->group(function () {
+    Route::get('/activities', [ActivityController::class, 'index'])->name('activities.index');
+
     Route::get('/messages', [MessageController::class, 'index'])->name('messages.index');
     Route::get('/messages/create', [MessageController::class, 'create'])->name('messages.create');
     Route::post('/messages', [MessageController::class, 'store'])->name('messages.store');
@@ -81,8 +86,6 @@ Route::middleware(['auth', 'verified', 'role:student'])->group(function () {
 // Admin-only routes: course catalog oversight, enrollment mgmt, reports.
 Route::middleware(['auth', 'verified', 'role:admin'])->group(function () {
     Route::get('/enrollments', [EnrollmentController::class, 'index'])->name('enrollments.index');
-    Route::post('/enrollments', [EnrollmentController::class, 'store'])->name('enrollments.store');
-    Route::delete('/enrollments/{enrollment}', [EnrollmentController::class, 'destroy'])->name('enrollments.destroy');
 
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
 });
@@ -94,6 +97,11 @@ Route::middleware(['auth', 'verified', 'role:admin'])->group(function () {
 // "create" as an {assignment} id instead (a real bug hit before in this
 // codebase family — see the GenServis "literal before wildcard" convention).
 Route::middleware(['auth', 'verified', 'role:faculty,admin'])->group(function () {
+    Route::post('/enrollments', [EnrollmentController::class, 'store'])->name('enrollments.store');
+    Route::delete('/enrollments/{enrollment}', [EnrollmentController::class, 'destroy'])->name('enrollments.destroy');
+    Route::post('/enrollments/bulk-destroy', [EnrollmentController::class, 'bulkDestroy'])->name('enrollments.bulk-destroy');
+    Route::get('/students/export', [StudentController::class, 'export'])->name('students.export');
+
     Route::post('/courses/{course}/materials', [MaterialController::class, 'store'])->name('materials.store');
     Route::put('/courses/{course}/materials/{material}', [MaterialController::class, 'update'])->name('materials.update');
     Route::delete('/courses/{course}/materials/{material}', [MaterialController::class, 'destroy'])->name('materials.destroy');
@@ -112,6 +120,26 @@ Route::middleware(['auth', 'verified', 'role:faculty,admin'])->group(function ()
     Route::post('/courses/{course}/assignments/{assignment}/archive', [AssignmentController::class, 'archive'])->name('assignments.archive');
     Route::post('/courses/{course}/assignments/{assignment}/restore', [AssignmentController::class, 'restore'])->name('assignments.restore');
     Route::post('/courses/{course}/assignments/{assignment}/submissions/{submission}/grade', [SubmissionController::class, 'grade'])->name('submissions.grade');
+    Route::post('/courses/{course}/assignments/{assignment}/submissions/{submission}/grade-rubric', [SubmissionController::class, 'gradeWithRubric'])->name('submissions.grade-rubric');
+    Route::post('/courses/{course}/assignments/{assignment}/students/{student}/participation', [SubmissionController::class, 'recordParticipation'])->name('submissions.record-participation');
+
+    // Performance Tasks and Problem Sets have their own wizard/store —
+    // "create" is registered before "assignments/{assignment}" for the same
+    // reason noted above.
+    Route::get('/courses/{course}/performance-tasks/create', [AssignmentController::class, 'createPerformanceTask'])->name('assignments.create-performance-task');
+    Route::post('/courses/{course}/performance-tasks', [AssignmentController::class, 'storePerformanceTask'])->name('assignments.store-performance-task');
+
+    Route::get('/courses/{course}/problem-sets/create', [AssignmentController::class, 'createProblemSet'])->name('assignments.create-problem-set');
+    Route::post('/courses/{course}/problem-sets', [AssignmentController::class, 'storeProblemSet'])->name('assignments.store-problem-set');
+
+    Route::get('/courses/{course}/recitations/create', [AssignmentController::class, 'createRecitation'])->name('assignments.create-recitation');
+    Route::post('/courses/{course}/recitations', [AssignmentController::class, 'storeRecitation'])->name('assignments.store-recitation');
+
+    Route::get('/courses/{course}/case-studies/create', [AssignmentController::class, 'createCaseStudy'])->name('assignments.create-case-study');
+    Route::post('/courses/{course}/case-studies', [AssignmentController::class, 'storeCaseStudy'])->name('assignments.store-case-study');
+
+    Route::get('/courses/{course}/surveys/create', [AssignmentController::class, 'createSurvey'])->name('assignments.create-survey');
+    Route::post('/courses/{course}/surveys', [AssignmentController::class, 'storeSurvey'])->name('assignments.store-survey');
 
     Route::get('/courses/{course}/question-bank', [QuestionBankController::class, 'index'])->name('question-bank.index');
     Route::get('/courses/{course}/question-bank/create', [QuestionBankController::class, 'create'])->name('question-bank.create');
@@ -163,8 +191,33 @@ Route::middleware(['auth', 'verified', 'role:faculty,student,admin'])->group(fun
 
     Route::get('/courses/{course}/assignments/{assignment}', [AssignmentController::class, 'show'])->name('assignments.show');
     Route::get('/courses/{course}/assignments/{assignment}/submissions/{submission}/download', [SubmissionController::class, 'download'])->name('submissions.download');
+    Route::get('/courses/{course}/assignments/{assignment}/attachments/{attachment}/download', [AssignmentController::class, 'downloadAttachment'])->name('assignments.attachments.download');
 
     Route::get('/courses/{course}/quizzes/{quiz}/attempts/{attempt}/result', [QuizAttemptController::class, 'result'])->name('quiz-attempts.result');
+
+    Route::get('/courses/{course}/assignments/{assignment}/discussion', [DiscussionController::class, 'index'])->name('discussion.index');
+    Route::get('/courses/{course}/assignments/{assignment}/discussion/posts/{post}/download', [DiscussionController::class, 'downloadFile'])->name('discussion.posts.download');
+
+    Route::get('/courses/{course}/assignments/{assignment}/survey', [SurveyController::class, 'index'])->name('survey.index');
+});
+
+// Student-only: answering a survey.
+Route::middleware(['auth', 'verified', 'role:student'])->group(function () {
+    Route::post('/courses/{course}/assignments/{assignment}/survey/respond', [SurveyController::class, 'respond'])->name('survey.respond');
+});
+
+// Faculty or Student: posting/replying/liking in a discussion. Controller-level
+// checks still enforce enrollment/ownership per post.
+Route::middleware(['auth', 'verified', 'role:faculty,student'])->group(function () {
+    Route::post('/courses/{course}/assignments/{assignment}/discussion/posts', [DiscussionController::class, 'store'])->name('discussion.posts.store');
+    Route::put('/courses/{course}/assignments/{assignment}/discussion/posts/{post}', [DiscussionController::class, 'update'])->name('discussion.posts.update');
+    Route::delete('/courses/{course}/assignments/{assignment}/discussion/posts/{post}', [DiscussionController::class, 'destroy'])->name('discussion.posts.destroy');
+    Route::post('/courses/{course}/assignments/{assignment}/discussion/posts/{post}/like', [DiscussionController::class, 'toggleLike'])->name('discussion.posts.like');
+});
+
+// Faculty or Admin: pinning a post to the top of the discussion.
+Route::middleware(['auth', 'verified', 'role:faculty,admin'])->group(function () {
+    Route::post('/courses/{course}/assignments/{assignment}/discussion/posts/{post}/pin', [DiscussionController::class, 'togglePin'])->name('discussion.posts.pin');
 });
 
 // Student-only: submitting/resubmitting assignment work.

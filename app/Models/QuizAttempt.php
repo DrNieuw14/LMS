@@ -10,7 +10,7 @@ class QuizAttempt extends Model
 {
     protected $fillable = [
         'quiz_id', 'student_id', 'attempt_number', 'started_at', 'submitted_at',
-        'score', 'max_possible_score', 'needs_manual_grading', 'status',
+        'score', 'max_possible_score', 'needs_manual_grading', 'status', 'is_auto_submitted',
     ];
 
     protected function casts(): array
@@ -21,6 +21,7 @@ class QuizAttempt extends Model
             'score' => 'decimal:2',
             'max_possible_score' => 'decimal:2',
             'needs_manual_grading' => 'boolean',
+            'is_auto_submitted' => 'boolean',
         ];
     }
 

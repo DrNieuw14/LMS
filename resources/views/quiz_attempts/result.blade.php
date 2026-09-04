@@ -8,11 +8,28 @@
         </p>
     </x-slot>
 
+    @unless($isFaculty)
+        <x-flow-stepper :steps="[
+            ['key' => 'hub', 'icon' => '📋', 'label' => 'My Activities'],
+            ['key' => 'find', 'icon' => '🔍', 'label' => 'Find'],
+            ['key' => 'submit', 'icon' => '📤', 'label' => 'Submit'],
+            ['key' => 'track', 'icon' => '⏳', 'label' => 'Track'],
+            ['key' => 'grade', 'icon' => '🏆', 'label' => 'Receive Grade'],
+        ]" :current="$attempt->needs_manual_grading ? 'track' : 'grade'" class="max-w-3xl mb-6" />
+    @endunless
+
     <div class="bg-white rounded-xl shadow-lg p-6 lg:p-8 max-w-3xl">
 
         @if(session('status'))
             <div class="mb-4 p-3 bg-yellow-100 text-yellow-800 rounded-lg text-sm">
                 {{ session('status') }}
+            </div>
+        @endif
+
+        @if($attempt->is_auto_submitted)
+            <div class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200">
+                <p class="font-semibold text-red-700 text-sm">⏰ Missed Deadline</p>
+                <p class="text-xs text-red-600">This attempt was automatically submitted because the deadline passed{{ $attempt->answers->isEmpty() || $attempt->answers->every(fn ($a) => is_null($a->answer_text) && is_null($a->selected_option_id)) ? ' — no answers were recorded' : '' }}.</p>
             </div>
         @endif
 

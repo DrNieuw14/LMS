@@ -33,9 +33,21 @@
         foreach (\App\Models\Assignment::ESSENTIAL_TYPES as $t) {
             $tabs[] = ['key' => $t] + \App\Models\Assignment::TYPE_META[$t];
         }
+
+        $flowSteps = [
+            ['key' => 'hub', 'icon' => '📋', 'label' => 'Assessments & Activities'],
+            ['key' => 'create', 'icon' => '✏️', 'label' => 'Create'],
+            ['key' => 'publish', 'icon' => '🚀', 'label' => 'Publish'],
+            ['key' => 'monitor', 'icon' => '👀', 'label' => 'Monitor'],
+            ['key' => 'grade', 'icon' => '✅', 'label' => 'Grade'],
+            ['key' => 'analyze', 'icon' => '📊', 'label' => 'Analyze'],
+        ];
+        $flowCurrent = (request('search') || request('course_id') || $selectedType) ? 'monitor' : 'hub';
     @endphp
 
-    <div class="bg-white rounded-xl shadow-lg p-6 lg:p-8">
+    <x-flow-stepper :steps="$flowSteps" :current="$flowCurrent" />
+
+    <div class="bg-white rounded-xl shadow-lg p-6 lg:p-8 mt-6">
 
         <div class="flex flex-col md:flex-row md:items-start md:justify-between gap-4 mb-2">
             <div>
@@ -44,49 +56,88 @@
             </div>
 
             @if($courses->isNotEmpty())
-                <div x-data="{ open: false, courseId: '{{ $courses->first()->id }}' }" class="relative shrink-0">
-                    <button @click="open = !open" @click.outside="open = false" type="button"
+                <div x-data="{
+                        open: false,
+                        courseId: '{{ $courses->first()->id }}',
+                        courseLabels: @js($courses->mapWithKeys(fn ($c) => [(string) $c->id => $c->code.' — '.$c->title])),
+                    }" class="relative shrink-0" @click.outside="open = false">
+                    <button @click="open = !open" type="button"
                         class="bg-gradient-to-r from-green-500 to-blue-500 text-white px-4 py-2 rounded-lg shadow hover:opacity-90 text-sm font-medium">
                         + Create
                     </button>
 
-                    <div :class="open ? '' : 'hidden'" class="absolute right-0 mt-2 w-80 bg-white border rounded-lg shadow-xl z-10 p-3 space-y-3 max-h-[28rem] overflow-y-auto">
-                        <div>
-                            <label class="block text-xs font-medium text-gray-700 mb-1">Course</label>
-                            <select x-model="courseId" class="border-gray-300 rounded-md shadow-sm block w-full text-sm">
+                    <div :class="open ? '' : 'hidden'" class="absolute right-0 mt-2 w-[30rem] max-w-[calc(100vw-2rem)] bg-white border rounded-lg shadow-xl z-10 overflow-hidden">
+
+                        <div class="p-3 bg-gray-50 border-b">
+                            <label class="block text-xs font-bold text-gray-500 uppercase mb-2">1. Choose a course</label>
+                            <div class="flex flex-wrap gap-1.5">
                                 @foreach($courses as $course)
-                                    <option value="{{ $course->id }}">{{ $course->code }}</option>
+                                    <button type="button" @click="courseId = '{{ $course->id }}'"
+                                        class="px-3 py-1.5 rounded-lg text-xs font-semibold border transition"
+                                        :class="courseId === '{{ $course->id }}' ? 'bg-green-600 border-green-600 text-white' : 'bg-white border-gray-300 text-gray-600 hover:bg-gray-100'">
+                                        {{ $course->code }}
+                                    </button>
                                 @endforeach
-                            </select>
+                            </div>
+                            <p class="text-xs text-gray-500 mt-2" x-text="courseLabels[courseId]"></p>
                         </div>
 
-                        @foreach($categories as $category)
-                            @if(count($category['types']))
-                                <div>
-                                    <p class="text-xs font-semibold text-gray-400 uppercase mb-1">{{ $category['label'] }}</p>
-                                    <div class="space-y-1.5">
-                                        @foreach($category['types'] as $t)
-                                            @if($t['enabled'] && $t['engine'] === 'quiz')
-                                                <a :href="'{{ url('courses') }}/' + courseId + '/quizzes/create?type={{ $t['key'] }}'"
-                                                    class="flex items-center gap-2 bg-purple-50 text-purple-700 border border-purple-200 rounded-lg px-3 py-2 text-sm hover:bg-purple-100">
-                                                    {{ $t['icon'] }} {{ $t['label'] }}
-                                                </a>
-                                            @elseif($t['enabled'])
-                                                <a :href="'{{ url('courses') }}/' + courseId + '/assignments/create?type={{ $t['key'] }}'"
-                                                    class="flex items-center gap-2 bg-blue-50 text-blue-700 border border-blue-200 rounded-lg px-3 py-2 text-sm hover:bg-blue-100">
-                                                    {{ $t['icon'] }} {{ $t['label'] }}
-                                                </a>
-                                            @else
-                                                <span class="flex items-center justify-between gap-2 bg-gray-50 text-gray-400 border border-gray-200 rounded-lg px-3 py-2 text-sm cursor-not-allowed">
-                                                    <span>{{ $t['icon'] }} {{ $t['label'] }}</span>
-                                                    <span class="text-[10px] uppercase font-semibold">Soon</span>
-                                                </span>
-                                            @endif
-                                        @endforeach
+                        <div class="p-3 space-y-3 max-h-[24rem] overflow-y-auto">
+                            <p class="text-xs font-bold text-gray-500 uppercase">2. Pick a type</p>
+
+                            @foreach($categories as $category)
+                                @if(count($category['types']))
+                                    <div>
+                                        <p class="text-xs font-semibold text-gray-400 uppercase mb-1">{{ $category['label'] }}</p>
+                                        <div class="space-y-1.5">
+                                            @foreach($category['types'] as $t)
+                                                @if($t['enabled'] && $t['engine'] === 'quiz')
+                                                    <a :href="'{{ url('courses') }}/' + courseId + '/quizzes/create?type={{ $t['key'] }}'"
+                                                        class="flex items-center gap-2 bg-purple-50 text-purple-700 border border-purple-200 rounded-lg px-3 py-2 text-sm hover:bg-purple-100">
+                                                        {{ $t['icon'] }} {{ $t['label'] }}
+                                                    </a>
+                                                @elseif($t['enabled'] && $t['key'] === 'performance_task')
+                                                    <a :href="'{{ url('courses') }}/' + courseId + '/performance-tasks/create'"
+                                                        class="flex items-center gap-2 bg-blue-50 text-blue-700 border border-blue-200 rounded-lg px-3 py-2 text-sm hover:bg-blue-100">
+                                                        {{ $t['icon'] }} {{ $t['label'] }}
+                                                    </a>
+                                                @elseif($t['enabled'] && $t['key'] === 'problem_set')
+                                                    <a :href="'{{ url('courses') }}/' + courseId + '/problem-sets/create'"
+                                                        class="flex items-center gap-2 bg-blue-50 text-blue-700 border border-blue-200 rounded-lg px-3 py-2 text-sm hover:bg-blue-100">
+                                                        {{ $t['icon'] }} {{ $t['label'] }}
+                                                    </a>
+                                                @elseif($t['enabled'] && $t['key'] === 'recitation')
+                                                    <a :href="'{{ url('courses') }}/' + courseId + '/recitations/create'"
+                                                        class="flex items-center gap-2 bg-blue-50 text-blue-700 border border-blue-200 rounded-lg px-3 py-2 text-sm hover:bg-blue-100">
+                                                        {{ $t['icon'] }} {{ $t['label'] }}
+                                                    </a>
+                                                @elseif($t['enabled'] && $t['key'] === 'case_study')
+                                                    <a :href="'{{ url('courses') }}/' + courseId + '/case-studies/create'"
+                                                        class="flex items-center gap-2 bg-blue-50 text-blue-700 border border-blue-200 rounded-lg px-3 py-2 text-sm hover:bg-blue-100">
+                                                        {{ $t['icon'] }} {{ $t['label'] }}
+                                                    </a>
+                                                @elseif($t['enabled'] && $t['key'] === 'survey')
+                                                    <a :href="'{{ url('courses') }}/' + courseId + '/surveys/create'"
+                                                        class="flex items-center gap-2 bg-blue-50 text-blue-700 border border-blue-200 rounded-lg px-3 py-2 text-sm hover:bg-blue-100">
+                                                        {{ $t['icon'] }} {{ $t['label'] }}
+                                                    </a>
+                                                @elseif($t['enabled'])
+                                                    <a :href="'{{ url('courses') }}/' + courseId + '/assignments/create?type={{ $t['key'] }}'"
+                                                        class="flex items-center gap-2 bg-blue-50 text-blue-700 border border-blue-200 rounded-lg px-3 py-2 text-sm hover:bg-blue-100">
+                                                        {{ $t['icon'] }} {{ $t['label'] }}
+                                                    </a>
+                                                @else
+                                                    <span class="flex items-center justify-between gap-2 bg-gray-50 text-gray-400 border border-gray-200 rounded-lg px-3 py-2 text-sm cursor-not-allowed">
+                                                        <span>{{ $t['icon'] }} {{ $t['label'] }}</span>
+                                                        <span class="text-[10px] uppercase font-semibold">Soon</span>
+                                                    </span>
+                                                @endif
+                                            @endforeach
+                                        </div>
                                     </div>
-                                </div>
-                            @endif
-                        @endforeach
+                                @endif
+                            @endforeach
+                        </div>
                     </div>
                 </div>
             @endif

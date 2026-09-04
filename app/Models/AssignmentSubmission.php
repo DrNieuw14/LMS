@@ -4,12 +4,13 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class AssignmentSubmission extends Model
 {
     protected $fillable = [
-        'assignment_id', 'student_id', 'file_path', 'text_content', 'submitted_at',
-        'is_late', 'score', 'feedback', 'graded_by', 'graded_at',
+        'assignment_id', 'student_id', 'file_path', 'url', 'text_content', 'submitted_at',
+        'is_late', 'score', 'feedback', 'graded_by', 'graded_at', 'auto_scored', 'participation_level',
     ];
 
     protected function casts(): array
@@ -19,6 +20,7 @@ class AssignmentSubmission extends Model
             'is_late' => 'boolean',
             'score' => 'decimal:2',
             'graded_at' => 'datetime',
+            'auto_scored' => 'boolean',
         ];
     }
 
@@ -35,6 +37,11 @@ class AssignmentSubmission extends Model
     public function grader(): BelongsTo
     {
         return $this->belongsTo(User::class, 'graded_by');
+    }
+
+    public function rubricGrades(): HasMany
+    {
+        return $this->hasMany(RubricGrade::class);
     }
 
     public function isGraded(): bool

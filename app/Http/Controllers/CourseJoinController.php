@@ -13,7 +13,14 @@ class CourseJoinController extends Controller
 {
     public function create(): View
     {
-        return view('courses.join');
+        $recentlyJoined = Enrollment::with('course.faculty')
+            ->where('student_id', Auth::id())
+            ->where('status', 'enrolled')
+            ->latest('enrolled_at')
+            ->take(5)
+            ->get();
+
+        return view('courses.join', ['recentlyJoined' => $recentlyJoined]);
     }
 
     public function store(Request $request): RedirectResponse

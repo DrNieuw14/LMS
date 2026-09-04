@@ -20,7 +20,16 @@
         bg-green-500 bg-orange-500 bg-sky-500 bg-pink-500 bg-yellow-500 bg-gray-500
     --}}
 
-    <div x-data="quizBuilder()" x-init="init()">
+    <x-flow-stepper :steps="[
+        ['key' => 'hub', 'icon' => '📋', 'label' => 'Assessments & Activities'],
+        ['key' => 'create', 'icon' => '✏️', 'label' => 'Create'],
+        ['key' => 'publish', 'icon' => '🚀', 'label' => 'Publish'],
+        ['key' => 'monitor', 'icon' => '👀', 'label' => 'Monitor'],
+        ['key' => 'grade', 'icon' => '✅', 'label' => 'Grade'],
+        ['key' => 'analyze', 'icon' => '📊', 'label' => 'Analyze'],
+    ]" current="create" />
+
+    <div x-data="quizBuilder()" x-init="init()" class="mt-6">
     <div class="grid grid-cols-1 xl:grid-cols-[1fr_320px] gap-6 items-start">
 
         <div class="space-y-6">

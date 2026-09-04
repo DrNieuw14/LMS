@@ -54,7 +54,16 @@
         </div>
     </x-slot>
 
-    <div class="bg-white rounded-xl shadow-lg p-6 lg:p-8">
+    <x-flow-stepper :steps="[
+        ['key' => 'hub', 'icon' => '📋', 'label' => 'Assessments & Activities'],
+        ['key' => 'create', 'icon' => '✏️', 'label' => 'Create'],
+        ['key' => 'publish', 'icon' => '🚀', 'label' => 'Publish'],
+        ['key' => 'monitor', 'icon' => '👀', 'label' => 'Monitor'],
+        ['key' => 'grade', 'icon' => '✅', 'label' => 'Grade'],
+        ['key' => 'analyze', 'icon' => '📊', 'label' => 'Analyze'],
+    ]" :current="$quiz->status === 'draft' ? 'publish' : ($pendingAttempts->count() > 0 ? 'grade' : 'monitor')" />
+
+    <div class="bg-white rounded-xl shadow-lg p-6 lg:p-8 mt-6">
 
         @if(session('status'))
             <div class="mb-4 p-3 bg-green-100 text-green-800 rounded-lg text-sm">

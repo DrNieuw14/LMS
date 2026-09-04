@@ -9,7 +9,28 @@
         </p>
     </x-slot>
 
+    <x-flow-stepper :steps="[
+        ['key' => 'hub', 'icon' => '📋', 'label' => 'My Activities'],
+        ['key' => 'find', 'icon' => '🔍', 'label' => 'Find'],
+        ['key' => 'submit', 'icon' => '📤', 'label' => 'Submit'],
+        ['key' => 'track', 'icon' => '⏳', 'label' => 'Track'],
+        ['key' => 'grade', 'icon' => '🏆', 'label' => 'Receive Grade'],
+    ]" current="submit" class="max-w-3xl mb-6" />
+
     <div class="bg-white rounded-xl shadow-lg p-6 lg:p-8 max-w-3xl">
+
+        @if($quiz->available_until || $quiz->time_limit_minutes)
+            <div class="mb-6 p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-800">
+                ⏰
+                @if($quiz->available_until)
+                    This {{ strtolower($quiz->typeMeta()['label']) }} closes <strong>{{ $quiz->available_until->format('M d, Y g:i A') }}</strong>.
+                @endif
+                @if($quiz->time_limit_minutes)
+                    You have <strong>{{ $quiz->time_limit_minutes }} minutes</strong> once you start.
+                @endif
+                Submit before time runs out — an attempt still open after the deadline is automatically submitted as-is and any unanswered questions are scored 0.
+            </div>
+        @endif
 
         @if($quiz->description)
             <p class="text-gray-600 mb-6">{{ $quiz->description }}</p>

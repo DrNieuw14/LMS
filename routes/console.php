@@ -9,3 +9,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('app:send-assignment-notifications')->everyFifteenMinutes();
+Schedule::command('app:auto-zero-missed-deadlines')->everyFifteenMinutes();

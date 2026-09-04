@@ -30,6 +30,9 @@ class User extends Authenticatable
         'student_number',
         'employee_number',
         'status',
+        'photo_path',
+        'contact_number',
+        'office_location',
     ];
 
     /**
@@ -58,6 +61,22 @@ class User extends Authenticatable
     public function role(): BelongsTo
     {
         return $this->belongsTo(Role::class);
+    }
+
+    public function getPhotoUrlAttribute(): ?string
+    {
+        return $this->photo_path ? asset('storage/'.$this->photo_path) : null;
+    }
+
+    public function getInitialsAttribute(): string
+    {
+        $parts = preg_split('/\s+/', trim($this->name));
+
+        if (count($parts) < 2) {
+            return strtoupper(substr($parts[0] ?? '', 0, 2));
+        }
+
+        return strtoupper(substr($parts[0], 0, 1).substr($parts[count($parts) - 1], 0, 1));
     }
 
     /**

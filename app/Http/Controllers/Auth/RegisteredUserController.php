@@ -5,6 +5,9 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\Role;
 use App\Models\User;
+use App\Rules\Recaptcha;
+use App\Rules\VehicleChallenge;
+use App\Services\VehicleChallengeService;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -20,13 +23,13 @@ class RegisteredUserController extends Controller
     /**
      * Display the registration view.
      */
-    public function create(): View
+    public function create(VehicleChallengeService $challenge): View
     {
         // Admin is intentionally excluded — Admin accounts are provisioned
         // directly (seeder/tinker for now), not self-registered.
         $roles = Role::whereIn('name', ['Faculty', 'Student'])->orderBy('name')->get();
 
-        return view('auth.register', ['roles' => $roles]);
+        return view('auth.register', ['roles' => $roles, 'challenge' => $challenge->generate()]);
     }
 
     /**
@@ -47,6 +50,8 @@ class RegisteredUserController extends Controller
             'role_id' => ['required', Rule::in($registrableRoles->pluck('id'))],
             'student_number' => ['required_if:role_id,'.$studentRoleId, 'nullable', 'digits:9', 'unique:'.User::class],
             'employee_number' => ['required_if:role_id,'.$facultyRoleId, 'nullable', 'string', 'max:50', 'unique:'.User::class],
+            'g-recaptcha-response' => [new Recaptcha()],
+            'vehicle_selection' => ['array', new VehicleChallenge()],
         ]);
 
         $role = Role::findOrFail($request->role_id);

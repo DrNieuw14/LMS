@@ -9,8 +9,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Course extends Model
 {
+    public const YEAR_LEVELS = ['1st Year', '2nd Year', '3rd Year', '4th Year', '5th Year'];
+
+    public const SEMESTERS = ['1st Semester', '2nd Semester', 'Summer'];
+
     protected $fillable = [
-        'faculty_id', 'code', 'title', 'description', 'term', 'school_year', 'syllabus_path', 'status', 'join_code',
+        'faculty_id', 'code', 'title', 'description', 'program', 'year_level', 'section', 'units',
+        'term', 'school_year', 'syllabus_path', 'status', 'join_code',
     ];
 
     protected static function booted(): void
@@ -49,6 +54,13 @@ class Course extends Model
     public function enrollments(): HasMany
     {
         return $this->hasMany(Enrollment::class);
+    }
+
+    public function schedules(): HasMany
+    {
+        return $this->hasMany(CourseSchedule::class)->orderByRaw(
+            "FIELD(day_of_week, 'Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday')"
+        )->orderBy('start_time');
     }
 
     public function materials(): HasMany

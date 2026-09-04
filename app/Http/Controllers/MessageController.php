@@ -87,6 +87,7 @@ class MessageController extends Controller
             return [$course->id => $this->messaging->contactsForCourse($user, $course)->map(fn (User $u) => [
                 'id' => $u->id,
                 'name' => $u->name,
+                'student_number' => $u->student_number,
             ])->values()];
         });
 
@@ -102,38 +103,37 @@ class MessageController extends Controller
 
         $data = $request->validate([
             'course_id' => ['required', 'integer', 'exists:courses,id'],
-            'recipient_id' => ['required', 'string'],
-            'subject' => ['required', 'string', 'max:255'],
-            'body' => ['required', 'string'],
+            'recipient_ids' => ['required', 'array', 'min:1'],
+            'recipient_ids.*' => ['integer'],
+            'subject' => ['required', 'string', 'max:150'],
+            'body' => ['required', 'string', 'max:2000'],
         ]);
 
         $course = Course::findOrFail($data['course_id']);
         $contacts = $this->messaging->contactsForCourse($user, $course);
 
-        if ($data['recipient_id'] === 'all') {
-            // Only faculty get this option in the UI — a student's contact
-            // list for a course is just the one instructor, so "all" would
-            // be meaningless (and unauthorized) for them.
-            abort_unless($user->isFaculty() && $contacts->isNotEmpty(), 403);
+        // The picker only ever lists ids drawn from $contacts, but a
+        // tampered submission could include anything — silently drop ids
+        // that aren't a real, messageable contact for this course rather
+        // than failing the whole send over one bad id.
+        $recipients = $contacts->whereIn('id', $data['recipient_ids'])
+            ->filter(fn (User $recipient) => $this->messaging->canMessage($user, $recipient));
 
-            foreach ($contacts as $recipient) {
-                $conversation = $this->createConversation($user, $recipient, $course, $data['subject'], $data['body']);
-                $this->notifyNewMessage($conversation, $recipient, $user);
-            }
+        abort_if($recipients->isEmpty(), 403);
 
-            return redirect()->route('messages.index', ['folder' => 'sent'])
-                ->with('status', "Message sent to {$contacts->count()} students.");
+        $conversation = null;
+
+        foreach ($recipients as $recipient) {
+            $conversation = $this->createConversation($user, $recipient, $course, $data['subject'], $data['body']);
+            $this->notifyNewMessage($conversation, $recipient, $user);
         }
 
-        $recipient = User::findOrFail((int) $data['recipient_id']);
+        if ($recipients->count() === 1) {
+            return redirect()->route('messages.show', $conversation)->with('status', 'Message sent.');
+        }
 
-        abort_unless($this->messaging->canMessage($user, $recipient), 403);
-        abort_unless($contacts->contains('id', $recipient->id), 403);
-
-        $conversation = $this->createConversation($user, $recipient, $course, $data['subject'], $data['body']);
-        $this->notifyNewMessage($conversation, $recipient, $user);
-
-        return redirect()->route('messages.show', $conversation)->with('status', 'Message sent.');
+        return redirect()->route('messages.index', ['folder' => 'sent'])
+            ->with('status', "Message sent to {$recipients->count()} student(s).");
     }
 
     private function createConversation(User $sender, User $recipient, Course $course, string $subject, string $body): Conversation

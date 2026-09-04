@@ -17,6 +17,7 @@ class AssignmentNotificationService
     {
         $assignment->loadMissing('course.students');
         $url = route('assignments.show', [$assignment->course, $assignment]);
+        $typeLabel = $assignment->typeMeta()['label'];
 
         $alreadyNotified = Notification::where('type', 'assignment_posted')
             ->where('url', $url)
@@ -30,7 +31,7 @@ class AssignmentNotificationService
             Notification::create([
                 'user_id' => $student->id,
                 'type' => 'assignment_posted',
-                'title' => 'New assignment posted',
+                'title' => "New {$typeLabel} posted",
                 'message' => "\"{$assignment->title}\" was posted in {$assignment->course->code}. Due {$assignment->due_at->format('M d, Y g:i A')}.",
                 'url' => $url,
             ]);

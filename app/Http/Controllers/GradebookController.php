@@ -17,7 +17,7 @@ class GradebookController extends Controller
         $user = Auth::user();
 
         if ($user->isStudent()) {
-            return $this->studentGrades($user);
+            return $this->studentGrades($request, $user);
         }
 
         abort_unless($user->isFaculty() || $user->isAdmin(), 403);
@@ -25,10 +25,87 @@ class GradebookController extends Controller
         return $this->courseMatrix($request, $user);
     }
 
-    private function studentGrades(User $user): View
+    /**
+     * Same shape as courseMatrix() below — a course selector, then one
+     * course's activities — just rendered as one row per activity instead
+     * of one row per student, since a student only ever needs their own
+     * row of that matrix.
+     */
+    private function studentGrades(Request $request, User $user): View
     {
-        $courseIds = $user->coursesEnrolled()->pluck('courses.id');
+        $courses = $user->coursesEnrolled()->orderBy('code')->get();
 
+        $selectedId = $request->query('course_id', $courses->first()?->id);
+        $course = $selectedId ? $courses->firstWhere('id', (int) $selectedId) : null;
+
+        $activities = collect();
+
+        if ($course) {
+            $course->load([
+                'assignments' => fn ($q) => $q->where('status', 'active'),
+                'assignments.submissions' => fn ($q) => $q->where('student_id', $user->id),
+                'quizzes' => fn ($q) => $q->where('status', 'active'),
+                'quizzes.attempts' => fn ($q) => $q->where('student_id', $user->id),
+            ]);
+
+            foreach ($course->assignments as $assignment) {
+                $submission = $assignment->submissions->first();
+
+                $activities->push((object) [
+                    'type' => 'Assignment',
+                    'badge' => 'bg-blue-100 text-blue-700',
+                    'title' => $assignment->title,
+                    'max' => (float) $assignment->max_score,
+                    'score' => $submission && $submission->score !== null ? (float) $submission->score : null,
+                    'status' => ! $submission ? 'missing' : ($submission->score === null ? 'pending' : 'graded'),
+                    'autoScored' => $submission?->auto_scored ?? false,
+                    'feedback' => $submission?->feedback,
+                    'date' => $submission?->graded_at ?? $assignment->due_at,
+                ]);
+            }
+
+            foreach ($course->quizzes as $quiz) {
+                $attempt = $quiz->attempts->sortByDesc('score')->first();
+
+                $activities->push((object) [
+                    'type' => $quiz->typeMeta()['label'],
+                    'badge' => 'bg-purple-100 text-purple-700',
+                    'title' => $quiz->title,
+                    'max' => (float) ($attempt->max_possible_score ?? $quiz->totalPoints()),
+                    'score' => $attempt && ! $attempt->needs_manual_grading ? (float) $attempt->score : null,
+                    'status' => ! $attempt ? 'missing' : ($attempt->needs_manual_grading ? 'pending' : 'graded'),
+                    'autoScored' => $attempt?->is_auto_submitted ?? false,
+                    'feedback' => null,
+                    'date' => $attempt?->submitted_at,
+                ]);
+            }
+
+            $activities = $activities->sortBy('date')->values();
+        }
+
+        $graded = $activities->filter(fn ($a) => $a->status === 'graded' && $a->max > 0);
+        $courseAverage = $graded->isNotEmpty()
+            ? round($graded->avg(fn ($a) => ($a->score / $a->max) * 100), 1)
+            : null;
+
+        return view('gradebook.student', [
+            'courses' => $courses,
+            'course' => $course,
+            'activities' => $activities,
+            'courseAverage' => $courseAverage,
+            'recentGrades' => $this->recentGradesAcrossCourses($user, $courses->pluck('id')),
+        ]);
+    }
+
+    /**
+     * A compact "everything recently graded, any course" feed — kept
+     * alongside the per-course table above since narrowing to one course
+     * at a time (to match the faculty gradebook's own shape) would
+     * otherwise bury a fresh grade in a course the student isn't currently
+     * looking at.
+     */
+    private function recentGradesAcrossCourses(User $user, $courseIds)
+    {
         $assignmentGrades = AssignmentSubmission::where('student_id', $user->id)
             ->whereNotNull('score')
             ->whereHas('assignment', fn ($q) => $q->whereIn('course_id', $courseIds))
@@ -41,7 +118,7 @@ class GradebookController extends Controller
                 'course' => $s->assignment->course,
                 'score' => (float) $s->score,
                 'max' => (float) $s->assignment->max_score,
-                'feedback' => $s->feedback,
+                'autoScored' => $s->auto_scored,
                 'graded_at' => $s->graded_at,
             ]);
 
@@ -58,20 +135,11 @@ class GradebookController extends Controller
                 'course' => $a->quiz->course,
                 'score' => (float) $a->score,
                 'max' => (float) $a->max_possible_score,
-                'feedback' => null,
+                'autoScored' => $a->is_auto_submitted,
                 'graded_at' => $a->submitted_at,
             ]);
 
-        $grades = $assignmentGrades->concat($quizGrades)->sortByDesc('graded_at')->values();
-
-        $average = $grades->isNotEmpty()
-            ? round($grades->filter(fn ($g) => $g->max > 0)->avg(fn ($g) => ($g->score / $g->max) * 100), 1)
-            : null;
-
-        return view('gradebook.student', [
-            'grades' => $grades,
-            'average' => $average,
-        ]);
+        return $assignmentGrades->concat($quizGrades)->sortByDesc('graded_at')->take(8)->values();
     }
 
     private function courseMatrix(Request $request, User $user): View

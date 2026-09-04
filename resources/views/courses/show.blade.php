@@ -33,19 +33,35 @@
         @endif
 
         <h2 class="text-xl font-bold text-gray-800">{{ $course->code }} &ndash; {{ $course->title }}</h2>
-        <p class="text-sm text-gray-500 mt-1">{{ $course->term }} {{ $course->school_year }}</p>
+        <p class="text-sm text-gray-500 mt-1">
+            {{ $course->term }} {{ $course->school_year }}
+            @if($course->program) &middot; {{ $course->program }} @endif
+            @if($course->year_level) &middot; {{ $course->year_level }} @endif
+            @if($course->section) &middot; Section {{ $course->section }} @endif
+            @if($course->units) &middot; {{ $course->units }} Units @endif
+        </p>
         <p class="text-sm text-gray-500">Faculty: {{ $course->faculty->name }}</p>
 
         <!-- TABS -->
-        <div class="border-b flex gap-1 mt-6 mb-6 text-sm overflow-x-auto">
-            <button @click="tab = 'home'; history.replaceState(null, '', '#home')" :class="tab === 'home' ? 'border-b-2 border-blue-500 text-blue-600 font-semibold' : 'text-gray-500'" class="px-4 py-2 whitespace-nowrap">Course Home</button>
-            <button @click="tab = 'content'; history.replaceState(null, '', '#content')" :class="tab === 'content' ? 'border-b-2 border-blue-500 text-blue-600 font-semibold' : 'text-gray-500'" class="px-4 py-2 whitespace-nowrap">Content</button>
-            <button @click="tab = 'activities'; history.replaceState(null, '', '#activities')" :class="tab === 'activities' ? 'border-b-2 border-blue-500 text-blue-600 font-semibold' : 'text-gray-500'" class="px-4 py-2 whitespace-nowrap">Activities</button>
+        <div class="flex gap-1 bg-gray-100 rounded-lg p-1 mt-6 mb-6 overflow-x-auto">
+            <button @click="tab = 'home'; history.replaceState(null, '', '#home')"
+                :class="tab === 'home' ? 'bg-white shadow text-gray-800' : 'text-gray-500 hover:text-gray-700'"
+                class="px-4 py-2 rounded-md text-sm font-medium whitespace-nowrap transition">🏠 Course Home</button>
+            <button @click="tab = 'content'; history.replaceState(null, '', '#content')"
+                :class="tab === 'content' ? 'bg-white shadow text-gray-800' : 'text-gray-500 hover:text-gray-700'"
+                class="px-4 py-2 rounded-md text-sm font-medium whitespace-nowrap transition">📚 Content</button>
+            <button @click="tab = 'activities'; history.replaceState(null, '', '#activities')"
+                :class="tab === 'activities' ? 'bg-white shadow text-gray-800' : 'text-gray-500 hover:text-gray-700'"
+                class="px-4 py-2 rounded-md text-sm font-medium whitespace-nowrap transition">📝 Activities</button>
             @if($manageable)
-                <button @click="tab = 'gradebook'; history.replaceState(null, '', '#gradebook')" :class="tab === 'gradebook' ? 'border-b-2 border-blue-500 text-blue-600 font-semibold' : 'text-gray-500'" class="px-4 py-2 whitespace-nowrap">Gradebook</button>
+                <button @click="tab = 'gradebook'; history.replaceState(null, '', '#gradebook')"
+                    :class="tab === 'gradebook' ? 'bg-white shadow text-gray-800' : 'text-gray-500 hover:text-gray-700'"
+                    class="px-4 py-2 rounded-md text-sm font-medium whitespace-nowrap transition">📊 Gradebook</button>
             @endif
             @if($manageable)
-                <button @click="tab = 'students'; history.replaceState(null, '', '#students')" :class="tab === 'students' ? 'border-b-2 border-blue-500 text-blue-600 font-semibold' : 'text-gray-500'" class="px-4 py-2 whitespace-nowrap">Students ({{ $course->students->count() }})</button>
+                <button @click="tab = 'students'; history.replaceState(null, '', '#students')"
+                    :class="tab === 'students' ? 'bg-white shadow text-gray-800' : 'text-gray-500 hover:text-gray-700'"
+                    class="px-4 py-2 rounded-md text-sm font-medium whitespace-nowrap transition">👥 Students ({{ $course->students->count() }})</button>
             @endif
         </div>
 
@@ -77,6 +93,27 @@
                             </button>
                         </form>
                     </div>
+                </div>
+            @endif
+
+            @if($course->schedules->isNotEmpty())
+                <p class="text-xs font-bold text-gray-400 uppercase tracking-wide mb-3">Class Schedule</p>
+                <div class="border rounded-lg divide-y mb-6">
+                    @foreach($course->schedules as $schedule)
+                        <div class="p-3 flex items-center justify-between text-sm">
+                            <span class="font-medium text-gray-800">
+                                {{ $schedule->day_of_week }}
+                                <span class="text-xs font-semibold px-2 py-0.5 rounded-full ml-1
+                                    {{ $schedule->session_type === 'Laboratory' ? 'bg-orange-100 text-orange-700' : 'bg-blue-100 text-blue-700' }}">
+                                    {{ $schedule->session_type === 'Laboratory' ? '🔬 Laboratory' : '🎓 Lecture' }}
+                                </span>
+                            </span>
+                            <span class="text-gray-500">
+                                {{ $schedule->timeRangeLabel() ?: 'Time TBA' }}
+                                @if($schedule->room) &middot; {{ $schedule->room }} @endif
+                            </span>
+                        </div>
+                    @endforeach
                 </div>
             @endif
 

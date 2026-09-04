@@ -153,9 +153,27 @@
                     <h3 class="text-lg font-semibold text-gray-800">Today's Schedule</h3>
                     <a href="{{ route('calendar.index') }}" class="text-xs text-blue-600 hover:underline font-medium">View calendar &rarr;</a>
                 </div>
-                <div class="text-center py-10">
-                    <p class="text-gray-500 text-sm">Class scheduling isn't set up yet.</p>
-                </div>
+
+                @if($todaysSchedule->isEmpty())
+                    <div class="text-center py-10">
+                        <p class="text-gray-500 text-sm">No classes scheduled today.</p>
+                    </div>
+                @else
+                    <div class="space-y-2">
+                        @foreach($todaysSchedule as $schedule)
+                            <a href="{{ route('courses.show', $schedule->course) }}"
+                                class="flex items-center justify-between gap-2 border rounded-lg p-3 hover:bg-gray-50 hover:shadow-sm transition text-sm">
+                                <span class="min-w-0">
+                                    <span class="font-medium text-gray-800 block truncate">{{ $schedule->course->code }} &middot; {{ $schedule->course->title }}</span>
+                                    <span class="text-xs text-gray-400">{{ $schedule->timeRangeLabel() ?: 'Time TBA' }}@if($schedule->room) &middot; {{ $schedule->room }} @endif</span>
+                                </span>
+                                <span class="text-xs font-semibold px-2 py-1 rounded-full shrink-0 {{ $schedule->session_type === 'Laboratory' ? 'bg-orange-100 text-orange-700' : 'bg-blue-100 text-blue-700' }}">
+                                    {{ $schedule->session_type === 'Laboratory' ? '🔬 Lab' : '🎓 Lecture' }}
+                                </span>
+                            </a>
+                        @endforeach
+                    </div>
+                @endif
             </div>
 
             <div id="pending-grading" class="bg-white rounded-xl shadow-lg p-6">
@@ -198,9 +216,27 @@
                     <h3 class="text-lg font-semibold text-gray-800">Student Progress</h3>
                     <a href="{{ route('analytics.index') }}" class="text-xs text-blue-600 hover:underline font-medium">View analytics &rarr;</a>
                 </div>
-                <div class="text-center py-10">
-                    <p class="text-gray-500 text-sm">Progress analytics are coming soon.</p>
-                </div>
+
+                @if($progressSnapshot['averageScore'] === null)
+                    <div class="text-center py-10">
+                        <p class="text-gray-500 text-sm">No graded work yet — scores will appear here once you start grading.</p>
+                    </div>
+                @else
+                    <div class="grid grid-cols-2 gap-4 mb-4">
+                        <div class="border rounded-lg p-4 text-center">
+                            <p class="text-2xl font-bold text-gray-800">{{ $progressSnapshot['averageScore'] }}%</p>
+                            <p class="text-xs text-gray-500 uppercase tracking-wide mt-1">Average Score</p>
+                        </div>
+                        <div class="border rounded-lg p-4 text-center">
+                            <p class="text-2xl font-bold text-gray-800">{{ $progressSnapshot['gradedThisWeek'] }}</p>
+                            <p class="text-xs text-gray-500 uppercase tracking-wide mt-1">Graded This Week</p>
+                        </div>
+                    </div>
+                    <a href="{{ route('analytics.index') }}"
+                        class="block text-center bg-gray-50 border text-gray-700 text-sm font-medium py-2 rounded-lg hover:bg-gray-100 transition">
+                        See at-risk students &amp; per-course breakdown →
+                    </a>
+                @endif
             </div>
 
             <div class="bg-white rounded-xl shadow-lg p-6">

@@ -3,11 +3,17 @@
 namespace App\Http\Controllers;
 
 use App\Models\Course;
+use App\Models\CourseSchedule;
+use App\Models\Enrollment;
+use App\Models\Role;
+use App\Models\User;
 use App\Services\CourseRecommendationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -49,7 +55,29 @@ class CourseController extends Controller
 
             $courses = $query->latest()->get();
         } elseif ($user->isStudent()) {
-            $courses = $user->coursesEnrolled()->latest()->get();
+            $allCourses = $user->coursesEnrolled()->get();
+            $stats = [
+                'total' => $allCourses->count(),
+                'active' => $allCourses->where('status', 'active')->count(),
+                'archived' => $allCourses->where('status', 'archived')->count(),
+            ];
+            $terms = $allCourses->pluck('term')->unique()->sort()->values();
+
+            $query = $user->coursesEnrolled()
+                ->with('faculty')
+                ->withCount(['materials as lessons_count', 'assignments', 'quizzes']);
+
+            if ($search = $request->query('search')) {
+                $query->where(fn ($q) => $q->where('title', 'like', "%{$search}%")->orWhere('code', 'like', "%{$search}%"));
+            }
+            if ($term = $request->query('term')) {
+                $query->where('term', $term);
+            }
+            if ($status = $request->query('status')) {
+                $query->where('status', $status);
+            }
+
+            $courses = $query->latest()->get();
             $recommended = $this->recommendations->recommend($user);
         } else {
             $courses = Course::with('faculty')->latest()->get();
@@ -73,15 +101,82 @@ class CourseController extends Controller
         $data = $request->validate([
             'code' => ['required', 'string', 'max:20'],
             'title' => ['required', 'string', 'max:255'],
-            'description' => ['nullable', 'string'],
-            'term' => ['required', 'string', 'max:50'],
+            'description' => ['nullable', 'string', 'max:500'],
+            'program' => ['nullable', 'string', 'max:255'],
+            'year_level' => ['nullable', 'string', Rule::in(Course::YEAR_LEVELS)],
+            'section' => ['nullable', 'string', 'max:20'],
+            'units' => ['nullable', 'integer', 'min:1', 'max:12'],
+            'term' => ['required', 'string', Rule::in(Course::SEMESTERS)],
             'school_year' => ['required', 'string', 'max:20'],
             'status' => ['required', 'in:draft,active,archived'],
+            'schedules' => ['nullable', 'array'],
+            'schedules.*.session_type' => ['nullable', Rule::in(CourseSchedule::SESSION_TYPES)],
+            'schedules.*.days' => ['nullable', 'array'],
+            'schedules.*.days.*' => [Rule::in(CourseSchedule::DAYS)],
+            'schedules.*.start_time' => ['nullable', 'date_format:H:i'],
+            'schedules.*.end_time' => ['nullable', 'date_format:H:i'],
+            'schedules.*.room' => ['nullable', 'string', 'max:100'],
+            'students' => ['nullable', 'array'],
+            'students.*' => ['nullable', 'string'],
         ]);
 
-        $course = Auth::user()->coursesTaught()->create($data);
+        $studentRoleId = Role::where('name', 'Student')->value('id');
+        $notFound = [];
 
-        return redirect()->route('courses.show', $course)->with('status', 'Course created.');
+        $course = DB::transaction(function () use ($data, $studentRoleId, &$notFound) {
+            $course = Auth::user()->coursesTaught()->create([
+                'code' => $data['code'],
+                'title' => $data['title'],
+                'description' => $data['description'] ?? null,
+                'program' => $data['program'] ?? null,
+                'year_level' => $data['year_level'] ?? null,
+                'section' => $data['section'] ?? null,
+                'units' => $data['units'] ?? null,
+                'term' => $data['term'],
+                'school_year' => $data['school_year'],
+                'status' => $data['status'],
+            ]);
+
+            foreach ($data['schedules'] ?? [] as $row) {
+                foreach ($row['days'] ?? [] as $day) {
+                    $course->schedules()->create([
+                        'day_of_week' => $day,
+                        'session_type' => $row['session_type'] ?? 'Lecture',
+                        'start_time' => $row['start_time'] ?? null,
+                        'end_time' => $row['end_time'] ?? null,
+                        'room' => $row['room'] ?? null,
+                    ]);
+                }
+            }
+
+            foreach (array_filter($data['students'] ?? []) as $studentNumber) {
+                $student = User::where('student_number', trim($studentNumber))
+                    ->where('role_id', $studentRoleId)
+                    ->first();
+
+                if (! $student) {
+                    $notFound[] = $studentNumber;
+                    continue;
+                }
+
+                Enrollment::create([
+                    'course_id' => $course->id,
+                    'student_id' => $student->id,
+                    'status' => 'enrolled',
+                    'enrolled_at' => now(),
+                ]);
+            }
+
+            return $course;
+        });
+
+        $status = 'Course created.';
+
+        if ($notFound) {
+            $status .= ' No student account found for: '.implode(', ', $notFound).'.';
+        }
+
+        return redirect()->route('courses.show', $course)->with('status', $status);
     }
 
     public function show(Course $course): View
@@ -91,6 +186,7 @@ class CourseController extends Controller
         $course->load([
             'faculty',
             'students',
+            'schedules',
             'modules',
             'materials.uploader',
             'announcements.poster',
@@ -122,8 +218,12 @@ class CourseController extends Controller
         $data = $request->validate([
             'code' => ['required', 'string', 'max:20'],
             'title' => ['required', 'string', 'max:255'],
-            'description' => ['nullable', 'string'],
-            'term' => ['required', 'string', 'max:50'],
+            'description' => ['nullable', 'string', 'max:500'],
+            'program' => ['nullable', 'string', 'max:255'],
+            'year_level' => ['nullable', 'string', Rule::in(Course::YEAR_LEVELS)],
+            'section' => ['nullable', 'string', 'max:20'],
+            'units' => ['nullable', 'integer', 'min:1', 'max:12'],
+            'term' => ['required', 'string', Rule::in(Course::SEMESTERS)],
             'school_year' => ['required', 'string', 'max:20'],
             'status' => ['required', 'in:draft,active,archived'],
         ]);

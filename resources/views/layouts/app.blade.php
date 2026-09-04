@@ -98,9 +98,14 @@
                     </a>
 
                     <a href="{{ route('messages.index') }}"
-                        class="block px-3 py-2 rounded
+                        class="flex items-center justify-between px-3 py-2 rounded
                         {{ request()->routeIs('messages.*') ? 'bg-gradient-to-r from-green-500 to-blue-500 text-white shadow-lg' : 'hover:bg-green-100' }}">
-                        💬 Messages
+                        <span>💬 Messages</span>
+                        @if($unreadMessagesCount > 0)
+                            <span class="bg-red-500 text-white text-xs font-semibold min-w-[1.25rem] h-5 px-1 flex items-center justify-center rounded-full">
+                                {{ $unreadMessagesCount > 9 ? '9+' : $unreadMessagesCount }}
+                            </span>
+                        @endif
                     </a>
 
                     <div class="text-xs font-bold text-gray-400 uppercase px-3 mt-4 mb-2">
@@ -147,6 +152,14 @@
                     </a>
                     @endif
 
+                    @if(Route::has('activities.index'))
+                    <a href="{{ route('activities.index') }}"
+                        class="block px-3 py-2 rounded
+                        {{ request()->routeIs('activities.*') ? 'bg-gradient-to-r from-green-500 to-blue-500 text-white shadow-lg' : 'hover:bg-green-100' }}">
+                        📝 Assessments &amp; Activities
+                    </a>
+                    @endif
+
                     <a href="{{ route('gradebook.index') }}"
                         class="block px-3 py-2 rounded
                         {{ request()->routeIs('gradebook.*') ? 'bg-gradient-to-r from-green-500 to-blue-500 text-white shadow-lg' : 'hover:bg-green-100' }}">
@@ -154,9 +167,14 @@
                     </a>
 
                     <a href="{{ route('messages.index') }}"
-                        class="block px-3 py-2 rounded
+                        class="flex items-center justify-between px-3 py-2 rounded
                         {{ request()->routeIs('messages.*') ? 'bg-gradient-to-r from-green-500 to-blue-500 text-white shadow-lg' : 'hover:bg-green-100' }}">
-                        💬 Messages
+                        <span>💬 Messages</span>
+                        @if($unreadMessagesCount > 0)
+                            <span class="bg-red-500 text-white text-xs font-semibold min-w-[1.25rem] h-5 px-1 flex items-center justify-center rounded-full">
+                                {{ $unreadMessagesCount > 9 ? '9+' : $unreadMessagesCount }}
+                            </span>
+                        @endif
                     </a>
 
                     <a href="{{ route('calendar.index') }}"
@@ -296,9 +314,13 @@
 
                     <!-- USER -->
                     <a href="{{ route('profile.edit') }}" class="flex items-center gap-2 text-sm font-medium hover:opacity-80">
-                        <span class="w-8 h-8 rounded-full bg-gray-300 text-gray-600 flex items-center justify-center text-xs font-bold">
-                            {{ strtoupper(substr(auth()->user()->name, 0, 1)) }}
-                        </span>
+                        @if(auth()->user()->photo_url)
+                            <img src="{{ auth()->user()->photo_url }}" class="w-8 h-8 rounded-full object-cover">
+                        @else
+                            <span class="w-8 h-8 rounded-full bg-gray-300 text-gray-600 flex items-center justify-center text-xs font-bold">
+                                {{ strtoupper(substr(auth()->user()->name, 0, 1)) }}
+                            </span>
+                        @endif
 
                         <span>
                             {{ auth()->user()->name }}

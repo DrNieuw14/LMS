@@ -3,9 +3,13 @@ import './bootstrap';
 import Alpine from 'alpinejs';
 import flatpickr from 'flatpickr';
 import Sortable from 'sortablejs';
+import { Chart, registerables } from 'chart.js';
+
+Chart.register(...registerables);
 
 window.Alpine = Alpine;
 window.Sortable = Sortable;
+window.Chart = Chart;
 
 Alpine.start();
 
